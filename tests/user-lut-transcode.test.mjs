@@ -1,8 +1,9 @@
 // URP ColorLookup -> CubeLutEffect promote (convert.js): the user's 2D strip
 // LUT texture is transcoded to a Resolve-style .cube at convert time and the
-// volume's contribution carries as CubeLutEffect.intensity with Rec709SRGB
-// input encoding (URP samples the user LUT over sRGB-encoded display color —
-// core Color.hlsl ApplyColorGrading). Covers the PNG decoder (filters,
+// volume's contribution carries as CubeLutEffect.intensity. The effect runs at
+// the stage Finish, and the title of the .cube names sRGB display (URP samples
+// the user LUT over sRGB-encoded display color — core Color.hlsl
+// ApplyColorGrading). Covers the PNG decoder (filters,
 // bit depths), the strip green-axis flip (GPU v=0 = PNG bottom row), the
 // emit path, honest drops for unsupported inputs, and ColorLookup beside
 // ShadowsMidtonesHighlights. All fixtures are synthetic.

@@ -595,8 +595,9 @@ function pngTexel(img, x, y) {
 
 // URP ColorLookup 2D strip -> Resolve-style .cube 3D LUT, exact texel carry
 // (no resampling, no color-space transform — the strip is authored sRGB-off;
-// the emitter's Rec709SRGB input encoding reproduces URP's sRGB wrap at
-// sample time). Strip layout per core Color.hlsl ApplyLut2D/GetLutStripValue:
+// the title names sRGB display, so the asset gets the Rec.709 / sRGB input
+// encoding, which reproduces URP's sRGB wrap at sample time).
+// Strip layout per core Color.hlsl ApplyLut2D/GetLutStripValue:
 // size = texture height, slices tiled along x indexed by BLUE (each slice
 // `size` wide), RED along x within a slice, GREEN along v. GPU v=0 is the
 // texture's BOTTOM row = the PNG's LAST file row (PNG stores the top row
@@ -2129,9 +2130,9 @@ function emitScene(ctx, st, sceneName) {
         // core Color.hlsl ApplyColorGrading: the user LUT is sampled over
         // sRGB-ENCODED display color and lerped by `contribution`
         // (input = lerp(input, lut(sRGB(input)), contribution), then back to
-        // linear) — exactly CubeLutEffect with Rec709SRGB input encoding and
-        // intensity = contribution. Only divergence: URP lerps in the sRGB
-        // domain, the engine lerps in linear after decode — identical at 0/1,
+        // linear) — exactly CubeLutEffect at the stage Finish with a LUT asset
+        // of Rec.709 / sRGB input encoding and intensity = contribution.
+        // Only divergence: URP lerps in the sRGB domain, the engine lerps in linear after decode — identical at 0/1,
         // sub-1% mid-blend. URP's IsActive gate (contribution > 0 AND a valid
         // LUT texture; contribution DEFAULTS to 0) makes texture-only or
         // zero-contribution authoring inert in Unity too — inert configs skip

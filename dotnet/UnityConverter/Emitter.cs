@@ -626,7 +626,7 @@ internal static class Emitter
 
             // URP ColorLookup (user 2D strip LUT) -> CubeLutEffect — port of the
             // convert.js block (see it for the full rationale: URP's sRGB-wrapped
-            // user LUT sample == CubeLutEffect Rec709SRGB input encoding,
+            // user LUT sample == CubeLutEffect with a Rec.709 / sRGB LUT asset,
             // intensity = contribution; inert configs skip silently, real
             // translation failures become drop notes).
             {
