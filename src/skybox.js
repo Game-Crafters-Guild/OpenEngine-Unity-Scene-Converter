@@ -1,6 +1,6 @@
 // Faithful Unity skybox -> engine Skybox HDRI pipeline.
 //
-// Unity night scenes (ElvenRealm Demo.unity) paint their sky with a skybox
+// Unity night scenes paint their sky with a skybox
 // MATERIAL (RenderSettings.m_SkyboxMaterial -> builtin "Skybox/Cubemap",
 // fileID 103) sampling a DDS cubemap. The engine's sky is either procedural
 // (SkyEnvironment) or an equirectangular HDRI dome (Components::Skybox, which
@@ -8,13 +8,13 @@
 // converts the Unity cubemap into the engine's equirect .hdr so the converted
 // scene shows Unity's ACTUAL sky instead of a procedural stand-in.
 //
-// Pipeline choice (2026-07-21): the engine's texture import cook (feat/
-// texture-cook, on main) ingests Radiance .hdr through a float path and cooks
-// BC6H + mips into the derived cache — so the converter emits an equirect
-// .hdr into the project's Textures_Unity/ and lets the ENGINE own compression.
+// Pipeline choice: the engine's texture import cook ingests Radiance .hdr
+// through a float path and cooks BC6H + mips into the derived cache — so the
+// converter emits an equirect .hdr into the project's Textures_Unity/ and lets
+// the ENGINE own compression.
 // TextureCompiler.exe was considered and rejected: it is an LDR (stbi_load)
 // UASTC encoder with no DDS-cubemap or HDR ingest. The DDS -> equirect resample
-// happens here in node, mirroring the runtime-proven starfield mock.
+// happens here in node.
 //
 // Direction conventions (all verified against source):
 //   - Engine equirect sampling (sky_render.frag EncodeDirToLatLongUv):
@@ -32,7 +32,7 @@
 // per channel, EXCEPT that the neutral authoring default (#808080, exposure 1
 // -> 0.98347) snaps to exactly 1.0: Unity designed that tint as identity, and
 // keeping the bake identity preserves the source texels bit-faithfully
-// (ground-truthed against the ElvenRealm skybox material).
+// (verified against a demo scene's skybox material).
 
 'use strict';
 

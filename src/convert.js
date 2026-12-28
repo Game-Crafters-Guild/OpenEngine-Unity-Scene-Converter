@@ -1606,7 +1606,7 @@ function linearizeAmbientColor(c) {
 }
 
 // ---- faithful Unity skybox (pipeline rationale + conventions: skybox.js) ---
-// 8K equirect cap matches the ElvenRealm source at the equator exactly: a
+// 8K equirect cap matches a common source at the equator exactly: a
 // 2048px/face cubemap spans 4 faces around the horizon = 8192 texels. The
 // actual width is min(cap, 4 * faceSize) — undersampling drops star points,
 // oversampling wastes cook time and VRAM.
@@ -1902,8 +1902,8 @@ function emitScene(ctx, st, sceneName) {
             const kMoonlightReferenceLux = 2000;
             const night = !!(ctx.renderSettings && ctx.renderSettings.isNight);
             const referenceScale = night ? kMoonlightReferenceLux : kDaylightReferenceLux;
-            // Day latent: no ElvenRealm scene has point lights in a day scene, so
-            // the daylight branch is currently unreached. When it is, it maps Unity
+            // No sampled day scene has point lights, so the daylight branch is
+            // not proven on real content. It maps Unity
             // intensity 2 -> 200,000 cd (2x the sun's illuminance at 1 m) — faithful
             // to URP's own math but a hotspot under daytime auto-exposure. A day
             // scene that carries point lights needs a per-light cap or a validation
@@ -2380,13 +2380,13 @@ function emitScene(ctx, st, sceneName) {
         // per-world override of the ShadowMap render node's blueprint: it drives the
         // directional cascade fit for the whole scene (and camera-less views like the
         // editor Scene View). Only MaxShadowDistance maps 1:1 from Unity — it's in
-        // world meters, same as ours. ER's value is 50m vs the engine blueprint's 200m:
-        // a deliberate look lever (sharper near shadows + a large GPU saving from
+        // world meters, same as ours. A demo scene has 50m vs the engine
+        // blueprint's 200m: a deliberate look lever (sharper near shadows + a large GPU saving from
         // tighter cascades).
         //
-        // Cascade SPLITS: Unity authors 3 explicit split distances (ER: 6.15/14.63/26.8
-        // at 50m). Our engine partitions with a single split-lambda blend between
-        // uniform (0) and logarithmic (1). Least-squares fitting lambda to ER's splits
+        // Cascade SPLITS: Unity authors 3 explicit split distances. The engine
+        // partitions with a single split-lambda blend between uniform (0) and
+        // logarithmic (1). Least-squares fitting lambda to a demo scene's splits
         // lands at ~0.38 (raw 0.01 scene-view near) .. ~0.52 (SDSM-tightened near);
         // 0.45 is the representative compromise (per-split residual < ~1.4m). We do NOT
         // reproduce the 3 splits exactly — that needs explicit-split support in
@@ -2395,17 +2395,17 @@ function emitScene(ctx, st, sceneName) {
         // BIASES: Unity's depth/normal bias are in shadow-map TEXEL / slope units, NOT
         // transferable to ours (DepthBias is an NDC receiver offset; NormalBias is a
         // world-space normal offset). So we DON'T copy Unity's 0.1/0.5 raw — we keep the
-        // engine's proven ER values (the current ForwardPlus .rendergraph baseline:
+        // engine's proven values (the current ForwardPlus .rendergraph baseline:
         // depthBias 0.0001 NDC, normalBias 0.5 world).
         {
-            const kErShadowDistanceM = 50;   // ER m_ShadowDistance fallback when no --unity-project
-            const kShadowSplitLambda = 0.45; // closest single-lambda fit to ER's explicit splits
-            const kShadowDepthBias = 0.0001; // engine NDC receiver bias (proven ER value)
-            const kShadowNormalBias = 0.5;   // engine world-space normal offset (proven ER value)
+            const kDefaultShadowDistanceM = 50; // when no --unity-project gives m_ShadowDistance
+            const kShadowSplitLambda = 0.45; // closest single-lambda fit to a demo scene's explicit splits
+            const kShadowDepthBias = 0.0001; // engine NDC receiver bias
+            const kShadowNormalBias = 0.5;   // engine world-space normal offset
             const rpShadowDist = (ctx.projectPipeline && ctx.projectPipeline.rpFacts
                 && typeof ctx.projectPipeline.rpFacts.shadowDistance === 'number')
                 ? ctx.projectPipeline.rpFacts.shadowDistance : null;
-            const maxShadowDistance = (rpShadowDist && rpShadowDist > 0) ? rpShadowDist : kErShadowDistanceM;
+            const maxShadowDistance = (rpShadowDist && rpShadowDist > 0) ? rpShadowDist : kDefaultShadowDistanceM;
             out.push(`ShadowSettingsEffect.enabled = true`);
             out.push(`ShadowSettingsEffect.maxShadowDistance = ${fmtF(maxShadowDistance)}`);
             out.push(`ShadowSettingsEffect.splitLambda = ${fmtF(kShadowSplitLambda)}`);
@@ -2739,12 +2739,11 @@ const round7 = (v) => Math.round(v * 1e7) / 1e7;
 
 // Shader-GUID (8-char prefix) -> dispatch classification. Nearly every material
 // in the packs is a Synty custom ShaderGraph shader; stock URP/Lit appears too
-// (ER ships lambert24.mat on it) and any generic URP project leans on it. The
-// workhorse Synty families are functionally URP-Lit PBR surfaces and map
-// faithfully to standard_pbr; the FX/particle/sky/triplanar families are
-// degraded to a flat standard_pbr map THIS phase (their dedicated surfaces —
-// triplanar_pbr, unlit — are later slices) and carry a `note` so the per-scene
-// report is honest about the gap rather than silently defaulting. `unmappable`
+// (a demo scene ships lambert24.mat on it) and any generic URP project leans on
+// it. The workhorse Synty families are functionally URP-Lit PBR surfaces and map
+// faithfully to standard_pbr; the FX, particle, and sky families have no surface
+// of their own yet, so they get a flat standard_pbr map and a `note`, and the
+// per-scene report is honest about the gap. `unmappable`
 // families have no OpenPBR analogue at all (auto-generated ShaderGraph node
 // properties): they are detected and left at the FBX default instead of
 // emitting a garbage material. `urpLit` marks Unity's hand-written URP standard
@@ -2830,12 +2829,12 @@ function classifyMaterial(info, name) {
         // Generic_Basic is a shared super-shader (statues, window glass AND still water
         // bodies all parameterize it — ground truth from the source project). A water
         // body authored on it carries no FLOW-graph GUID (88fd8f21), so it would fall to
-        // the flat standard_pbr map and read as a near-black opaque slab (ElvenRealm's
+        // the flat standard_pbr map and read as a near-black opaque slab (a demo scene's
         // Water_01 lowland plane: sRGB baseColor ~0.09 -> near-black, no emission) while
         // its WaterFlow_01 siblings glow. Route Generic_Basic water bodies to the same
         // stylized-water surface by material name. Verified corpus-safe: Water_01 is the
-        // ONLY Generic_Basic material named "water*" in either pack (the Glass_* family
-        // that shares this GUID never carries a water name).
+        // ONLY Generic_Basic material named "water*" in the two sampled packs (the
+        // Glass_* family that shares this GUID never carries a water name).
         if (disp.name === 'Generic_Basic' && /^water/i.test(name || ''))
             return { family: disp.name, mappable: true, surface: 'water_stylized',
                      note: 'Generic_Basic water body -> stylized water' };
@@ -2904,12 +2903,12 @@ function buildMaterialDoc(ctx, info, materialName, cls) {
     // Explicit authoring wins. URP/ShaderGraph materials carry _Surface (0 = opaque,
     // 1 = transparent) and _AlphaClip; when either is present, the legacy Standard
     // float (_Mode) and the tint's alpha channel are stale corpus noise, not intent.
-    // Witness: PolygonElven_Emissive_Fade_01 authors _Surface:0 + _AlphaClip:1 with a
+    // Witness: a demo scene's fade material authors _Surface:0 + _AlphaClip:1 with a
     // 0.07 tint alpha — URP CLIPS it invisible (0.07 < cutoff 0.5 discards every
     // fragment), while the old _Mode:3 / tint-alpha heuristics mis-routed it to Blend
-    // (glowing statue-shaped aura columns over the bridge statues). The legacy _Mode
-    // branch stays for genuinely legacy built-in shaders (AE Fog_01: no _Surface at
-    // all, _Mode:3). Tint alpha alone NEVER forces Blend.
+    // (glowing statue-shaped aura columns over the statues). The legacy _Mode
+    // branch stays for genuinely legacy built-in shaders (a demo pack's Fog_01:
+    // no _Surface at all, _Mode:3). Tint alpha alone NEVER forces Blend.
     const hasUrpAuthoring = f._Surface !== undefined || f._AlphaClip !== undefined;
     const transparent = kw.has('_SURFACE_TYPE_TRANSPARENT') || kw.has('_ALPHABLEND_ON')
         || kw.has('_ALPHAPREMULTIPLY_ON') || kw.has('_BUILTIN_SURFACE_TYPE_TRANSPARENT')
@@ -3003,7 +3002,7 @@ function buildMaterialDoc(ctx, info, materialName, cls) {
     // Generic_Standard, Generic_ParticlesLit) routes emission through a
     // `Branch(_Enable_Emission)` node, and the packs ship whole families with
     // a bound emission map and the branch OFF: the WindowGlass materials carry
-    // a Moon/Stars starfield in _Emission_Map, and every PolygonElven atlas
+    // a Moon/Stars starfield in _Emission_Map, and every demo atlas
     // material carries an *_Emissive atlas — all with _Enable_Emission: 0.
     // Translating those as live emission painted a 203-nit starfield onto
     // every window pane (a "blue haze"). When the float is absent,
@@ -3195,8 +3194,8 @@ function buildTriplanarDoc(ctx, info, materialName) {
 }
 
 // Synty's SM_Prop_BirdBath prop authors its water-bowl submesh (a mesh node literally
-// named "water") with Glass_06 — a window-glass material shared by ~380 real window
-// meshes in ElvenRealm — rather than a water material, so the bowls convert to shiny
+// named "water") with Glass_06 — a window-glass material shared by the real window
+// meshes of its demo scene — rather than a water material, so the bowls convert to shiny
 // cyan glass instead of holding water. Remap ONLY that submesh to the pack's still-water
 // body material (Water_01, now routed to the stylized-water surface). Gated on the exact
 // glass guid AND the "water" node name so it can never touch an actual window: no window

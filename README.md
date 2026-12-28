@@ -117,7 +117,7 @@ itself carries no source for the mesh.
 Example (a Synty demo pack):
 
 ```
-unity-scene-convert ./elvenrealm-pkg ./polygon-lod-project --scene scenes/demo.unity
+unity-scene-convert ./demo-pkg ./my-project --scene scenes/demo.unity
 ```
 
 ### Validation
@@ -441,8 +441,7 @@ All fixtures are synthetic; no licensed asset data is distributed.
   `Light.shadowResolutionTier` (engine 1/2/3 = Low/Medium/High) mapped from
   the light's URP `UniversalAdditionalLightData` tier. `off` restores a
   blanket suppression for scenes whose source pipeline never rendered local
-  shadows (raw asset packs without an RP asset — one flagged light can
-  otherwise cost ~10 ms CPU/frame as a dedicated 6× 2048² cube pass). The
+  shadows (raw asset packs without an RP asset). The
   directional sun's shadow flag passes through unchanged in both modes.
 - Multi-submesh FBX split into `<base>_0..N-1` sibling entities (one per
   material slot), each binding its own `.material`.
@@ -512,10 +511,11 @@ npm test    # golden guard tests (transform convention, ambient colour space,
             # sky pipeline, colour grading, drop reporting, shader refresh)
 ```
 
-Tests build synthetic Unity fixtures at runtime — the repository contains no
-Unity Editor content, no licensed asset-pack content, and no values recorded
-from licensed scenes (all numeric goldens are synthesized and hand-derived);
-contributions must keep it that way.
+Tests build synthetic Unity fixtures at runtime, and the numbers that they
+expect are synthesized and derived by hand. The repository contains no Unity
+Editor content and no file of a licensed asset pack; contributions must keep it
+that way. Some defaults and material rules of the converter were tuned on demo
+scenes of asset packs.
 
 **Repository relationship:** this repo is the single authoring source for all
 converter code: the JS converter and the C# converter/shader-graph importer.
