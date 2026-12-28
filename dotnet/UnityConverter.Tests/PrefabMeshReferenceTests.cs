@@ -127,6 +127,60 @@ public class PrefabMeshReferenceTests
         Assert.Throws<InvalidDataException>(() => Build(fixture.Context(), Scene));
     }
 
+    private const string Collider = "9007199254741011", Sphere = "9007199254741013", Script = "9007199254741015";
+    private static string Component(string type, string id, string name) =>
+        $"--- !u!{type} &{id}\n{name}:\n  m_GameObject: {{fileID: 11}}\n  m_Enabled: 1\n";
+
+    // Switches one object of a prefab instance off, and returns the root of the scene. "nested" puts the prefab into
+    // another one, and "listed" also gives that one the id of the nested transform.
+    private static SceneNode SwitchOff(string nesting, string target, string property)
+    {
+        using var fixture = new Fixture();
+        fixture.Put(Base, "Base.prefab", BaseText() + Component("65", Collider, "BoxCollider") +
+            Component("135", Sphere, "SphereCollider") + Component("114", Script, "MonoBehaviour"));
+        fixture.Put(Wrapper, "Wrapper.prefab", Instance("1000", Base) + (nesting == "listed" ? Alias("4", Xor("12", "1000"), "12") : ""));
+        string source = nesting == "" ? Base : Wrapper;
+        string id = nesting == "" || target == "424242" ? target : Xor(target, "1000");
+        fixture.Put(Scene, "Switch.unity", Instance("2000", source, Mod(source, id, property, "{fileID: 0}", "0")));
+        var structure = Build(fixture.Context(), Scene);
+        return structure.Get(structure.RootIds[0]);
+    }
+
+    [Theory]
+    [InlineData("", Collider)]
+    [InlineData("nested", Collider)]
+    [InlineData("listed", Collider)]
+    [InlineData("", Sphere)]
+    [InlineData("nested", Sphere)]
+    [InlineData("listed", Sphere)]
+    [InlineData("", Script)]
+    [InlineData("nested", Script)]
+    [InlineData("listed", Script)]
+    public void ComponentThatIsNotConvertedLeavesTheDrawnMeshOn(string nesting, string target)
+    {
+        SceneNode root = SwitchOff(nesting, target, "m_Enabled");
+        Assert.True(root.Active && root.RendererEnabled);
+    }
+
+    [Theory]
+    [InlineData("", Renderer)]
+    [InlineData("nested", Renderer)]
+    [InlineData("listed", Renderer)]
+    [InlineData("nested", "424242")] // an id of no known scheme goes to the root
+    public void RendererThatIsSwitchedOffHidesTheMesh(string nesting, string target)
+    {
+        SceneNode root = SwitchOff(nesting, target, "m_Enabled");
+        Assert.True(root.Active);
+        Assert.False(root.RendererEnabled);
+    }
+
+    [Theory]
+    [InlineData("", "11")]
+    [InlineData("nested", "11")]
+    [InlineData("listed", "11")]
+    public void GameObjectThatIsSwitchedOffHidesTheMesh(string nesting, string target) =>
+        Assert.False(SwitchOff(nesting, target, "m_IsActive").Active);
+
     [Theory]
     [InlineData(Foreign, Filter, "replacement")]
     [InlineData(Base, Renderer, "replacement")]

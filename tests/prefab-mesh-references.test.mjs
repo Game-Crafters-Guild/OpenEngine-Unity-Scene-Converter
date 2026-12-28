@@ -179,6 +179,45 @@ test('null replacement clears inherited geometry without changing a sibling inst
     assert.equal(emitScene(ctx,st,'Null').emitted.meshEntities,2);
 });
 
+// The base prefab with a collider and a script. No scene here lists an object of its instance.
+const COLLIDER='9007199254741011', SPHERE='9007199254741013', SCRIPT='9007199254741015';
+const baseWithComponents=()=>base()+[['65',COLLIDER,'BoxCollider'],['135',SPHERE,'SphereCollider'],['114',SCRIPT,'MonoBehaviour']]
+    .map(([type,id,name])=>`--- !u!${type} &${id}\n${name}:\n  m_GameObject: {fileID: 11}\n  m_Enabled: 1\n`).join('');
+function switchOff(t,wrapper,source,target,property='m_Enabled'){
+    const f=fixture(t);
+    f.put(G.base,'Base.prefab',baseWithComponents());
+    if(wrapper!==null)f.put(G.wrapper,'Wrapper.prefab',wrapper);
+    f.put(G.scene,'Switch.unity',instance('2000',source,modification(source,target,property,'{fileID: 0}','0')));
+    const st=buildFileStructure(f.ctx(),G.scene,[]),root=st.nodes.get(st.rootIds[0]);
+    return {drawn:root.active&&root.rendererEnabled,active:root.active};
+}
+
+test('a component that is not converted leaves the drawn mesh of a prefab instance on',t=>{
+    for(const target of [COLLIDER,SPHERE,SCRIPT])
+        assert.deepEqual(switchOff(t,null,G.base,target),{drawn:true,active:true});
+});
+
+test('a component of a nested prefab that is not converted leaves the drawn mesh on',t=>{
+    for(const wrapper of [instance('1000',G.base),instance('1000',G.base)+alias('4',xor('12','1000'),'12')])
+        for(const target of [COLLIDER,SPHERE,SCRIPT])
+            assert.deepEqual(switchOff(t,wrapper,G.wrapper,xor(target,'1000')),{drawn:true,active:true});
+});
+
+test('a renderer and a GameObject that are switched off still hide the mesh',t=>{
+    assert.deepEqual(switchOff(t,null,G.base,RENDERER),{drawn:false,active:true});
+    assert.deepEqual(switchOff(t,null,G.base,'11','m_IsActive'),{drawn:false,active:false});
+});
+
+test('a nested renderer or GameObject hides the mesh, also when no file lists its id',t=>{
+    const unlisted=instance('1000',G.base),listed=unlisted+alias('4',xor('12','1000'),'12');
+    for(const wrapper of [unlisted,listed]){
+        assert.deepEqual(switchOff(t,wrapper,G.wrapper,xor(RENDERER,'1000')),{drawn:false,active:true});
+        assert.deepEqual(switchOff(t,wrapper,G.wrapper,xor('11','1000'),'m_IsActive'),{drawn:false,active:false});
+    }
+    // An id of no known scheme goes to the root.
+    assert.deepEqual(switchOff(t,unlisted,G.wrapper,'424242'),{drawn:false,active:true});
+});
+
 test('mesh overrides reject wrong target GUID, wrong component type and absent objectReference',t=>{
     const f=fixture(t);
     for(const [guid,id,ref,pattern] of [[G.foreign,FILTER,replacement,/outside prefab/],[G.base,RENDERER,replacement,/Unresolved MeshFilter/],[G.base,FILTER,undefined,/Missing MeshFilter objectReference/]]){

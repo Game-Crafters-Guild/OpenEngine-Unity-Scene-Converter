@@ -1229,14 +1229,25 @@ const TRS_PROPS = new Set([
     'm_LocalScale.x', 'm_LocalScale.y', 'm_LocalScale.z',
 ]);
 
+// The id of an object of a nested prefab in the file that nests it, and back: the operation is its own inverse.
+const nestedId = (sourceId, instanceId) =>
+    ((BigInt(sourceId) ^ BigInt(instanceId)) & ((1n << 63n) - 1n)).toString();
+
+// True for a component that has no node, such as a collider or a script, in the prefab itself or in one nested in it.
+// A target that no file lists is not one: the caller may take it for the root.
+function isComponentWithoutNode(st, fileID) {
+    const own = st.documents.get(fileID);
+    if (own) return !['1', '4', '23', '33', '137'].includes(own.classId);
+    return [...(st.instanceClones || [])].some(([instanceId, inst]) =>
+        isComponentWithoutNode(inst.sub, nestedId(fileID, instanceId)));
+}
+
 // Some prefab files serialize only their nested transform aliases; outer
 // variants still address the unlisted renderer/MeshFilter aliases. Admit the
 // legacy XOR namespace only when THIS instance's serialized aliases confirm
 // it. Other Unity ID schemes retain explicit aliases and fail unresolved mesh
 // overrides, rather than guessing that an unknown component is the root.
 function indexNestedComponentAliases(st, docs) {
-    const nestedId = (sourceId, instanceId) =>
-        ((BigInt(sourceId) ^ BigInt(instanceId)) & ((1n << 63n) - 1n)).toString();
     const validateAlias = (alias, type, sourceId, instanceId, sourceGuid) => {
         const direct = st.documents.get(alias);
         if (direct && (!direct.stripped || direct.classId !== type ||
@@ -1453,6 +1464,7 @@ function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
         }
         let nid = sub.anchorToNode.get(target);
         let node = nid ? st.nodes.get(map.get(nid)) : null;
+        if (!node && isComponentWithoutNode(sub, target)) continue;
         if (!node) {
             const hasTrs = mods.some(m => TRS_PROPS.has(m.propertyPath));
             if (target === rootTransformCorr || target === rootGoCorr) {
