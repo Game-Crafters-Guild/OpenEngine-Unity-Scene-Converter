@@ -413,7 +413,7 @@ function layerVolumeOverrides(base, over) {
 //     volumes — the demo project hangs Tonemapping(Neutral)/Bloom-HQ/Vignette
 //     here, not in the scene),
 //   - the renderer's ScreenSpaceAmbientOcclusion feature settings,
-//   - shadow/HDR/MSAA facts (logged for the perf arc).
+//   - shadow/HDR/MSAA facts (logged only).
 function loadUnityProjectPipeline(projDir, verbose) {
     const readIf = f => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
     const qs = readIf(path.join(projDir, 'ProjectSettings', 'QualitySettings.asset'));
@@ -616,7 +616,7 @@ function bakeLookupCubeLut(img, file) {
 
 // -------- Unity colour-grade wheels -> native ColorGradeEffect bands --------
 //
-// Slice 1's ColorGradeEffect is a unified three-way corrector graded in an
+// The engine's ColorGradeEffect is a unified three-way corrector graded in an
 // ACEScct-shaped LOG space: each band carries an RGB *chroma offset* (0 = neutral)
 // plus a *master lightness* (0 = neutral), summed in the log domain and scaled by
 // the shader's kGradeOffsetScale (0.5) at the band peak (hdr_color_fx.frag /
@@ -1339,7 +1339,7 @@ function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
     // each to the specific renderer it targets. Unity computes the target as
     // {fileID: <renderer id in the source prefab>, guid: <source prefab guid>,
     // type: 3}; the guid always equals this instance's m_SourcePrefab (verified
-    // 7033/7033 elven, 7775/7775 ancient), so the renderer resolves through the
+    // on two demo packs), so the renderer resolves through the
     // source structure's anchorToNode (renderer/GO/transform id -> source node)
     // and then the clone map. Per-renderer resolution places recolours on the
     // right sub-part of a multi-part prop — a jewellery-box lid, chandelier
@@ -1913,16 +1913,11 @@ function emitScene(ctx, st, sceneName) {
             if (!isDir) out.push(`Light.range = ${fmtF(n.light.range)}`);
             // Local-light (point/spot) shadow policy (--local-shadows):
             //   faithful (default) — emit the source flag, plus a resolution
-            //     tier for shadow-casting locals. The old blanket suppression's
-            //     cost model is superseded on both sides: her real RP asset
-            //     DOES render additional-light shadows (2048 atlas, tiers
-            //     256/512/1024 — not the URP-default-asset OFF the suppression
-            //     assumed), and the engine now prices a shadowed local as a
-            //     culled slot in the shared punctual atlas (S0 tiers + S1
-            //     culling + M2a early-out + M1 multi-light atlas), not the
-            //     dedicated 6-face cube pass that once cost ElvenRealm
-            //     10 ms CPU/frame for one light.
-            //   off — the legacy blanket: castsShadows=false for every
+            //     tier for shadow-casting locals. A project's URP asset can
+            //     render additional-light shadows (2048 atlas, tiers
+            //     256/512/1024), and the engine draws a shadowed local light
+            //     as a culled slot of the shared punctual atlas.
+            //   off — castsShadows=false for every
             //     non-directional light, for scenes whose source pipeline
             //     really never rendered them (e.g. raw Synty packs, which ship
             //     no URP asset at all).
@@ -2039,9 +2034,9 @@ function emitScene(ctx, st, sceneName) {
         out.push(`PostProcessVolume.enabled = true`);
         out.push(`PostProcessVolume.isGlobal = true`);
         out.push(`PostProcessVolume.look = ${lookForTonemapping((ctx.volumeOverrides || {}).Tonemapping, ctx.verbose)}`);
-        // Night operating-point bias (slice 5b). 5a established that dimming the
+        // Night operating-point bias. Dimming the
         // sky/IBL/moon is pixel-inert under auto-exposure (the meter re-normalizes
-        // it away) and that SkyExposureTrim +2 is the clamp ceiling but still leaves
+        // it away), and SkyExposureTrim +2 is the clamp ceiling but still leaves
         // night reading washed-out. The lever that survives metering is a NEGATIVE
         // exposure compensation: it folds into the auto-exposure key
         // (RenderExtractionSystem::applyCameraExposure), lowering the metered
@@ -2065,7 +2060,7 @@ function emitScene(ctx, st, sceneName) {
             // persistently), but it does NOT remove the framing swing, so the wash returns at
             // other vantages. The lever that removes the camera dependence is PINNING the adapted
             // EV: ClampMin == ClampMax collapses the adaptation envelope to a single EV (see
-            // ExposureAdjustmentEffect.h). Cross-lane verified: a pinned night EV reads correctly
+            // ExposureAdjustmentEffect.h). A pinned night EV reads correctly
             // at all distances where Auto blew out, and the purple ambient survives at every vantage.
             //
             // Art-tunable per scene (the pipeline term is physical EV stops; the value is license):
@@ -2092,10 +2087,9 @@ function emitScene(ctx, st, sceneName) {
         // does NOT carry raw: URP stores it as a GAMMA-space number and
         // converts at dispatch (BloomPostProcessPass.cs: `threshold =
         // Mathf.GammaToLinearSpace(bloom.threshold.value)`; knee hardcoded
-        // 0.5*threshold, both linear). Round 2 carried the gamma number
-        // straight into the engine's linear threshold — 0.8 gamma is 0.604
-        // linear, so our bloom started ~32% too high and read tighter/dimmer
-        // than theirs. Convert first, then mirror the knee.
+        // 0.5*threshold, both linear). 0.8 gamma is 0.604 linear: the raw
+        // number would start the engine's bloom ~32% too high. Convert first,
+        // then mirror the knee.
         // URP `scatter` (upsample mip blend = lerp(0.05, 0.95, scatter)) maps
         // 1:1 to BloomEffect.Scatter, which IS the engine's dual-filter upsample
         // blend (default 0.5 = the old fixed pyramid). Emit the URP-mapped blend
@@ -2116,7 +2110,7 @@ function emitScene(ctx, st, sceneName) {
             if (bloom.dirtIntensity)
                 warn(`volume Bloom lens-dirt (intensity ${bloom.dirtIntensity}) not translated (non-physical overlay; URP adds dirtTex * intensity * bloom on top of the bloom term)`, ctx.verbose);
         }
-        // Unity colour grade -> the slice-1 native ColorGradeEffect (unified
+        // Unity colour grade -> the native ColorGradeEffect (unified
         // three-way log corrector). ShadowsMidtonesHighlights and LiftGammaGain
         // map to the three bands (below); ColorAdjustments contrast/saturation map
         // to the global knobs. All emit into ONE ColorGradeEffect block.
@@ -2202,7 +2196,7 @@ function emitScene(ctx, st, sceneName) {
         // ColorAdjustments contrast/saturation are percentage offsets (-100..100
         // around 0); ColorGradeEffect uses multipliers around 1, both graded in HDR
         // before the tonemap. Saturation carries 1:1 (luma-weighted lerp in both).
-        // Contrast now carries the FULL percentage: slice 1 grades contrast in LOG
+        // Contrast carries the FULL percentage: the engine grades contrast in LOG
         // space around encoded mid-grey (kPivot = EncodeGradeLog(0.18) = 0.4136 =
         // ACEScc mid-grey), the SAME space and pivot URP uses (contrast = 1 +
         // pct/100). The old converter HALVED it (/200) to compensate for the
@@ -2234,7 +2228,7 @@ function emitScene(ctx, st, sceneName) {
 
         if (cgLines.length) {
             out.push(`ColorGradeEffect.enabled = true`);
-            // Grade in log (slice-1 default) — matches Unity's ACEScc log grading.
+            // Grade in log (the engine's default) — matches Unity's ACEScc log grading.
             out.push(`ColorGradeEffect.gradeInLog = true`);
             out.push(...cgLines);
         }
@@ -2300,9 +2294,8 @@ function emitScene(ctx, st, sceneName) {
         // [0, kIntensityMax]. There is no unit-exact conversion without assuming a
         // target resolution, so map the normalized range onto the engine's full
         // pixel range (off->off, max->max, linear between): faithful in intent and
-        // proportion. The exact pixel scale is an A/B-calibration refinement
-        // (converter-improvement-plan) — the shipped Synty packs author no CA, so
-        // this path is inert for them. Only emit when actually authored.
+        // proportion. The exact pixel scale is not calibrated: the shipped Synty
+        // packs author no CA, so this path is inert for them. Only emit when actually authored.
         const kEngineCaIntensityMax = 12; // ChromaticAberrationEffect::kIntensityMax
         const ca = (vol.ChromaticAberration && vol.ChromaticAberration.active) ? vol.ChromaticAberration : null;
         if (ca && typeof ca.intensity === 'number' && ca.intensity > 0) {
@@ -2340,7 +2333,7 @@ function emitScene(ctx, st, sceneName) {
         // Sub-settings of components we translate only partially.
         if (bloom && Array.isArray(bloom.tint) && !isIdentityWheel(bloom.tint))
             noteDropped('volume grade', 'Bloom.tint (colored bloom; BloomEffect has no tint channel yet)', ctx.verbose);
-        // Distance fog (slice 5b). Unity's linear distance fog -> the engine's
+        // Distance fog. Unity's linear distance fog -> the engine's
         // analytical HeightFogEffect, DISTANCE term only. Unity linear fog has no
         // height or sun-scatter component, so we emit neither (the ambient fill
         // stays sky-IBL + exposure — never a flat fog/ambient term). MinDistance =
@@ -2349,13 +2342,13 @@ function emitScene(ctx, st, sceneName) {
         // (a render-setting colour, linear like the light/ambient colours read
         // above). Amplitude (intensity/density/opacity) uses the engine's shipped
         // Night-fog values so the haze reads as mood, not a wash. Emitted only when
-        // Unity fog is on (ER yes; AE no -> no fog, the control).
+        // Unity fog is on.
         const rsFog = ctx.renderSettings;
         if (rsFog && rsFog.fogEnabled && rsFog.fogColor) {
             const near = Math.max(0, rsFog.fogStart);
             // Linear mode carries start/end directly; exp/exp-squared modes have no
             // range, so approximate one from density (~3 optical depths) to keep the
-            // mood translating. ER is Linear (mode 1).
+            // mood translating. Mode 1 is Linear.
             const far = rsFog.fogMode === 1
                 ? Math.max(near + 1, rsFog.fogEnd)
                 : Math.max(near + 1, 3.0 / Math.max(rsFog.fogDensity, 1e-4));
@@ -2916,8 +2909,7 @@ function buildMaterialDoc(ctx, info, materialName, cls) {
     // fragment), while the old _Mode:3 / tint-alpha heuristics mis-routed it to Blend
     // (glowing statue-shaped aura columns over the bridge statues). The legacy _Mode
     // branch stays for genuinely legacy built-in shaders (AE Fog_01: no _Surface at
-    // all, _Mode:3). Tint alpha alone NEVER forces Blend (#608's water lesson,
-    // applied to the generic path).
+    // all, _Mode:3). Tint alpha alone NEVER forces Blend.
     const hasUrpAuthoring = f._Surface !== undefined || f._AlphaClip !== undefined;
     const transparent = kw.has('_SURFACE_TYPE_TRANSPARENT') || kw.has('_ALPHABLEND_ON')
         || kw.has('_ALPHAPREMULTIPLY_ON') || kw.has('_BUILTIN_SURFACE_TYPE_TRANSPARENT')
@@ -3014,7 +3006,7 @@ function buildMaterialDoc(ctx, info, materialName, cls) {
     // a Moon/Stars starfield in _Emission_Map, and every PolygonElven atlas
     // material carries an *_Emissive atlas — all with _Enable_Emission: 0.
     // Translating those as live emission painted a 203-nit starfield onto
-    // every window pane (the round-2 "blue haze"). When the float is absent,
+    // every window pane (a "blue haze"). When the float is absent,
     // fall back to the _EMISSION keyword when a map is bound, or an HDR
     // emission color with no map (Gen_FireFrames_01). Dispatched URP/Lit is
     // stricter and exact: URP gates ALL emission (map or colour-only) on the
@@ -3077,7 +3069,7 @@ function buildMaterialDoc(ctx, info, materialName, cls) {
 // 3-axis albedo + normal in the shared slots (interleaved albedo/normal so the triset-
 // collapse fast path is slots 0-1), per-axis world tiling, one axis-blend sharpness, and
 // per-axis float metallic/roughness. Snow cap, triplanar emission, and the height/parallax
-// overlay are deferred (design §3.1: off in every sampled corpus material). PolygonShader
+// overlay are deferred (off in every sampled material). PolygonShader
 // materials always carry textures/params, so needsFidelity is always true.
 function buildTriplanarDoc(ctx, info, materialName) {
     const f = info.floats, c = info.colors;
@@ -3181,7 +3173,7 @@ function buildTriplanarDoc(ctx, info, materialName) {
     props.triplanarMetallicSide = round7(clamp01(f._Side_Metallic !== undefined ? f._Side_Metallic : metal));
     props.triplanarMetallicBottom = round7(clamp01(f._Bottom_Metallic !== undefined ? f._Bottom_Metallic : metal));
 
-    // Per-axis roughness = 1 - smoothness, clamped off the mirror singularity (matches §2).
+    // Per-axis roughness = 1 - smoothness, clamped off the mirror singularity.
     const gloss = f._Smoothness !== undefined ? f._Smoothness : 0.5;
     const roughFrom = (s) => Math.max(0.04, Math.min(1, 1 - (s !== undefined ? s : gloss)));
     props.triplanarRoughnessTop = round7(roughFrom(f._Top_Smoothness));
@@ -3298,7 +3290,7 @@ function ensureSurfaceShaderCopied(ctx, rel) {
 // engine-side lane per property — proving a user can port this with the material APIs alone.
 //
 // Blend: authored OPAQUE (the shipped 88fd8f21 instances override the graph's transparent default to
-// _Surface:0 / _ZWrite:1 — see user-shader-extensibility-2026-07.html §5). The stale _Water_Color.a
+// _Surface:0 / _ZWrite:1). The stale _Water_Color.a
 // alpha is NOT used to force transparency; only an explicit _Surface==1 / transparent keyword does.
 function buildWaterDoc(ctx, info, materialName) {
     ensureSurfaceShaderCopied(ctx, kWaterShaderRel);
@@ -3388,7 +3380,7 @@ function buildWaterDoc(ctx, info, materialName) {
 }
 
 // Build a FALLS churn-FX MaterialDocument from a Synty Waterfall .mat (GUID 87c14512) — the
-// white/cyan churn ribbons at the falls' lips (WaterFall_Top_FX, 31 plane instances in ER).
+// white/cyan churn ribbons at the falls' lips (WaterFall_Top_FX).
 // The graph is an emission-driven transparent FX surface (waterfall_fx.glsl carries the decoded
 // node math); the previous routing degraded it to standard_pbr, which scraped stale legacy
 // floats into an invisible material (green _Color tint, opacity 0, alphaMode Blend).

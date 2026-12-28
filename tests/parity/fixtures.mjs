@@ -692,7 +692,7 @@ export function buildCorpus(root) {
                 lggDoc([1, 0.9, 1, 0], [1, 1, 1, 0], [1, 1, 1.15, 0]),
             ],
             coladj: [colAdjDoc({ postExposure: 0.4, contrast: 20, saturation: 10, hueShift: 15 })],
-            // White-balance slice: WhiteBalance temp/tint + hueShift + colorFilter
+            // WhiteBalance temp/tint + hueShift + colorFilter
             // all carry natively (ColorGradeEffect.temperature/tint/hueShift +
             // ColorFilterEffect from the sRGB->linear picker color).
             whitebalance: [
