@@ -214,7 +214,7 @@ function noteDropped(kind, detail, verbose) {
 //   Neutral (1)   -> Neutral
 //   ACES (2)      -> Filmic: the filmic look
 //   Custom (3)    -> Filmic: the nearest filmic look; the toe/shoulder curve is dropped
-//   External (4)  -> Neutral, the LUT dropped: no grade-stage LUT to carry it yet
+//   External (4)  -> Neutral, the LUT dropped: the converter does not carry it
 // No active override (or no mode override) is Unity's None.
 const kTonemappingModeNone = 0, kTonemappingModeNeutral = 1, kTonemappingModeAces = 2,
     kTonemappingModeCustom = 3, kTonemappingModeExternal = 4;
