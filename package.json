@@ -5,7 +5,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Lunarsong/OpenEngine-Unity-Scene-Converter.git"
+    "url": "git+https://github.com/Game-Crafters-Guild/OpenEngine-Unity-Scene-Converter.git"
   },
   "main": "src/convert.js",
   "bin": {

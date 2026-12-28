@@ -13,13 +13,13 @@ Zero runtime dependencies — Node.js stdlib only.
 ## Install
 
 ```
-npm install -g github:Lunarsong/OpenEngine-Unity-Scene-Converter
+npm install -g github:Game-Crafters-Guild/OpenEngine-Unity-Scene-Converter
 ```
 
 or from a clone:
 
 ```
-git clone https://github.com/Lunarsong/OpenEngine-Unity-Scene-Converter.git
+git clone https://github.com/Game-Crafters-Guild/OpenEngine-Unity-Scene-Converter.git
 cd OpenEngine-Unity-Scene-Converter
 npm link        # puts unity-scene-convert / unity-scene-validate on PATH
 ```
