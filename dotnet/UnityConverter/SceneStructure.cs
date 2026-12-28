@@ -9,7 +9,7 @@ namespace GameEngine.UnityConverter;
 internal static class SceneStructure
 {
     public static readonly HashSet<string> kWanted =
-        ["1", "4", "23", "33", "137", "1001", "108", "20", "205", "198", "199", "64", "65", "114", "82", "104", "43", "21", "28"];
+        ["1", "4", "224", "23", "33", "137", "1001", "108", "20", "205", "198", "199", "64", "65", "114", "82", "104", "43", "21", "28"];
     public static readonly Dictionary<string, string> kBuiltinMeshes = new()
     {
         ["10202"] = "Cube",
@@ -453,10 +453,16 @@ internal static class SceneStructure
 
     // True for a component that has no node, such as a collider or a script, in the prefab itself or in one nested in it.
     // A target that no file lists is not one: the caller may take it for the root.
-    private static bool IsComponentWithoutNode(FileStructure st, string fileId) =>
-        st.Documents.TryGetValue(fileId, out UnityYamlDoc? own)
-            ? own.ClassId is not ("1" or "4" or "23" or "33" or "137")
-            : st.InstanceClones?.Any(clone => IsComponentWithoutNode(clone.Value.Sub, NestedId(fileId, clone.Key))) == true;
+    private static bool IsComponentWithoutNode(FileStructure st, string fileId)
+    {
+        // NestedId drops the sign of a source id.
+        UnityYamlDoc? own = st.Documents.GetValueOrDefault(fileId) ??
+            st.Documents.GetValueOrDefault((BigInteger.Parse(fileId) - (BigInteger.One << 63)).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        // A RectTransform at the root of a prefab places the instance.
+        if (own?.ClassId == "224") return (own.Data?.Map("m_Father")?.Str("fileID") ?? "0") != "0";
+        if (own != null) return own.ClassId is not ("1" or "4" or "23" or "33" or "137");
+        return st.InstanceClones?.Any(clone => IsComponentWithoutNode(clone.Value.Sub, NestedId(fileId, clone.Key))) == true;
+    }
 
     private static void IndexNestedComponentAliases(FileStructure st, List<UnityYamlDoc> docs)
     {

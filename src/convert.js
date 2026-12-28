@@ -160,7 +160,7 @@ function loadAssetDb(file) {
 }
 
 // --------------------------------------------- unity file structures -------
-const WANTED = new Set(['1', '4', '23', '33', '137', '1001', '108', '20', '205', '198', '199', '64', '65', '114', '82', '104', '43', '21', '28']);
+const WANTED = new Set(['1', '4', '224', '23', '33', '137', '1001', '108', '20', '205', '198', '199', '64', '65', '114', '82', '104', '43', '21', '28']);
 const BUILTIN_MESHES = { '10202': 'Cube', '10207': 'Sphere', '10208': 'Capsule', '10209': 'Plane' };
 // Unity ships default meshes in two builtin bundles; their guids are fixed.
 const BUILTIN_GUIDS = new Set(['0000000000000000e000000000000000', '0000000000000000f000000000000000']);
@@ -1236,7 +1236,10 @@ const nestedId = (sourceId, instanceId) =>
 // True for a component that has no node, such as a collider or a script, in the prefab itself or in one nested in it.
 // A target that no file lists is not one: the caller may take it for the root.
 function isComponentWithoutNode(st, fileID) {
-    const own = st.documents.get(fileID);
+    // nestedId drops the sign of a source id.
+    const own = st.documents.get(fileID) ?? st.documents.get((BigInt(fileID) - (1n << 63n)).toString());
+    // A RectTransform at the root of a prefab places the instance.
+    if (own?.classId === '224') return (own.data?.m_Father?.fileID ?? '0') !== '0';
     if (own) return !['1', '4', '23', '33', '137'].includes(own.classId);
     return [...(st.instanceClones || [])].some(([instanceId, inst]) =>
         isComponentWithoutNode(inst.sub, nestedId(fileID, instanceId)));

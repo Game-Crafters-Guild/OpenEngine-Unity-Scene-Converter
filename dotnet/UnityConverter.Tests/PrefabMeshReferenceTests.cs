@@ -211,7 +211,7 @@ public class PrefabMeshReferenceTests
         }
     }
 
-    private const string Collider = "9007199254741011", Sphere = "9007199254741013", Script = "9007199254741015";
+    private const string Collider = "9007199254741011", Sphere = "-9007199254741013", Script = "9007199254741015";
     private static string Component(string type, string id, string name) =>
         $"--- !u!{type} &{id}\n{name}:\n  m_GameObject: {{fileID: 11}}\n  m_Enabled: 1\n";
 
@@ -264,4 +264,23 @@ public class PrefabMeshReferenceTests
     [InlineData("listed", "11")]
     public void GameObjectThatIsSwitchedOffHidesTheMesh(string nesting, string target) =>
         Assert.False(SwitchOff(nesting, target, "m_IsActive").Active);
+
+    private static string Rect(string gameObject, string id, string father) =>
+        $"--- !u!1 &{gameObject}\nGameObject:\n  m_Name: Rect\n  m_IsActive: 1\n--- !u!224 &{id}\nRectTransform:\n" +
+        $"  m_GameObject: {{fileID: {gameObject}}}\n  m_Father: {{fileID: {father}}}\n  m_LocalPosition: {{x: 0, y: 0, z: 0}}\n";
+
+    [Theory]
+    [InlineData(true, new double[] { 50, 60, 70 })]
+    [InlineData(false, new double[] { 2, 3, 4 })]
+    public void RectTransformPlacesTheInstanceOnlyWhenItIsTheRootOfThePrefab(bool isRoot, double[] expected)
+    {
+        using var fixture = new Fixture();
+        fixture.Put(Base, "Base.prefab", isRoot
+            ? Rect("21", "22", "0") + BaseText().Replace("m_Father: {fileID: 0}", "m_Father: {fileID: 22}")
+            : BaseText() + Rect("21", "22", "12"));
+        fixture.Put(Scene, "Place.unity", Instance("2000", Base, Mod(Base, "22", "m_LocalPosition.x", "{fileID: 0}", "50") +
+            Mod(Base, "22", "m_LocalPosition.y", "{fileID: 0}", "60") + Mod(Base, "22", "m_LocalPosition.z", "{fileID: 0}", "70")));
+        var structure = Build(fixture.Context(), Scene);
+        Assert.Equal(expected, structure.Nodes().First(node => node.MeshRef != null).Pos);
+    }
 }
