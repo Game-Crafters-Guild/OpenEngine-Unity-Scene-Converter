@@ -597,6 +597,8 @@ internal static class SceneStructure
             if (m.PropertyPath != "m_Mesh") continue;
             if (!m.TargetPresent || m.TargetGuid?.ToLowerInvariant() != srcGuid)
                 throw new InvalidDataException($"Mesh override target is outside prefab {srcGuid}");
+            // A mesh collider (64) and a particle renderer (199) have a mesh of their own, and neither is converted.
+            if (m.Target != null && sub.Documents.GetValueOrDefault(m.Target)?.ClassId is "64" or "199") continue;
             string? sid = m.Target != null ? sub.AnchorToNode.GetValueOrDefault(m.Target) : null;
             string? type = m.Target != null ? sub.AnchorTypes.GetValueOrDefault(m.Target) : null;
             SceneNode? node = sid != null && type == "33" ? st.TryGet(map.GetValueOrDefault(sid)) : null;

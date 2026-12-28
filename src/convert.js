@@ -1323,6 +1323,8 @@ function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
         const target = m.target;
         if (!target || String(target.guid || '').toLowerCase() !== srcGuid)
             throw new Error(`Mesh override target is outside prefab ${srcGuid}`);
+        // A mesh collider (64) and a particle renderer (199) have a mesh of their own, and neither is converted.
+        if (['64', '199'].includes(sub.documents.get(target.fileID)?.classId)) continue;
         const sid = sub.anchorToNode.get(target.fileID);
         const type = sub.anchorTypes.get(target.fileID);
         let node = sid && type === '33' ? st.nodes.get(map.get(sid)) : null;
