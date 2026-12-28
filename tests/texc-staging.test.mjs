@@ -20,7 +20,7 @@
 //     and the per-file `textures` progress items the modal's tally reads.
 //
 // The real TextureCompiler is a native tool this package does not ship, so the
-// fixture stands one in the way the Synty soak did: a deterministic encoder
+// fixture has a stand-in for it: a deterministic encoder
 // whose output is a pure function of (source bytes, flag) —
 // `FAKEKTX2 <flag> <byte count> <sha256>\n` followed by the source bytes. It
 // is delivered by pointing `--texc` at the Node binary itself and giving each

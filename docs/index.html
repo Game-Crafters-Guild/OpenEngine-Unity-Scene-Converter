@@ -346,7 +346,7 @@ flowchart LR
     skinned characters, cameras, particles, colliders, MonoBehaviours, terrain — are listed
     in the completion report rather than converted, so you always know what to set up by
     hand. See the
-    <a href="https://github.com/Lunarsong/OpenEngine-Unity-Scene-Converter">converter README</a>
+    <a href="https://github.com/Game-Crafters-Guild/OpenEngine-Unity-Scene-Converter">converter README</a>
     for full coverage details.</p>
 </div>
 
@@ -355,7 +355,7 @@ flowchart LR
 
 <p>
 The converter is an open-source, standalone Node.js package —
-<a href="https://github.com/Lunarsong/OpenEngine-Unity-Scene-Converter">Lunarsong/OpenEngine-Unity-Scene-Converter</a>
+<a href="https://github.com/Game-Crafters-Guild/OpenEngine-Unity-Scene-Converter">Game-Crafters-Guild/OpenEngine-Unity-Scene-Converter</a>
 (MIT, zero runtime dependencies, Node ≥ 22). It is the same converter the editor's import
 modal drives, so the modal and the CLI produce identical output.
 </p>
@@ -363,20 +363,20 @@ modal drives, so the modal and the CLI produce identical output.
 <h3>Install</h3>
 
 <pre><code># global install straight from GitHub
-npm install -g github:Lunarsong/OpenEngine-Unity-Scene-Converter
+npm install -g github:Game-Crafters-Guild/OpenEngine-Unity-Scene-Converter
 
 # or from a clone (puts unity-scene-convert / unity-scene-validate on PATH)
-git clone https://github.com/Lunarsong/OpenEngine-Unity-Scene-Converter.git
+git clone https://github.com/Game-Crafters-Guild/OpenEngine-Unity-Scene-Converter.git
 cd OpenEngine-Unity-Scene-Converter
 npm link</code></pre>
 
 <h3>Convert</h3>
 
 <pre><code># see what's in a pack (JSON inventory: scenes + asset counts)
-unity-scene-convert --list-scenes ./ElvenRealm.unitypackage
+unity-scene-convert --list-scenes ./DemoPack.unitypackage
 
 # convert two scenes into an engine project
-unity-scene-convert --pkg ./ElvenRealm.unitypackage \
+unity-scene-convert --pkg ./DemoPack.unitypackage \
     --scene scenes/AlphaTown.unity --scene scenes/BetaCove.unity \
     --project C:/Projects/MyGame
 

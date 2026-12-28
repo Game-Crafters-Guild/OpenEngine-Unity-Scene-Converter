@@ -832,13 +832,13 @@ internal static class Emitter
             }
 
             {
-                const double kErShadowDistanceM = 50;
+                const double kDefaultShadowDistanceM = 50;
                 const double kShadowSplitLambda = 0.45;
                 const double kShadowDepthBias = 0.0001;
                 const double kShadowNormalBias = 0.5;
                 double? rpShadowDist = ctx.ProjectPipeline?.Facts.ShadowDistance;
                 double maxShadowDistance = rpShadowDist != null && rpShadowDist.Value > 0
-                    ? rpShadowDist.Value : kErShadowDistanceM;
+                    ? rpShadowDist.Value : kDefaultShadowDistanceM;
                 output.Add("ShadowSettingsEffect.enabled = true");
                 output.Add($"ShadowSettingsEffect.maxShadowDistance = {FmtF(maxShadowDistance)}");
                 output.Add($"ShadowSettingsEffect.splitLambda = {FmtF(kShadowSplitLambda)}");

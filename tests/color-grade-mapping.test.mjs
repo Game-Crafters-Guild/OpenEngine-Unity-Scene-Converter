@@ -1,7 +1,7 @@
 // Guards for Unity colour-grade -> native ColorGradeEffect mapping (convert.js).
 //
-// Slice 1 replaced the single-range ColorGradeEffect (brightness/contrast/gamma/
-// hue/saturation) with a unified three-way log corrector: per-band RGB chroma
+// The engine's ColorGradeEffect is a unified three-way log corrector, not the older
+// single range (brightness/contrast/gamma/hue/saturation): per-band RGB chroma
 // offset + master lightness (shadowsColorR/G/B + shadowsLightness, ...), global
 // contrast/saturation, gradeInLog. The converter must emit ONLY those keys — a
 // stray old key (brightness/gamma/hue) is consume-DROPPED by the new schema, i.e.
