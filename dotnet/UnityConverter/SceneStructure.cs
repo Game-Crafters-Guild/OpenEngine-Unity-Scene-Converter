@@ -52,6 +52,10 @@ internal static class SceneStructure
     public static bool Truthy01(object? v) =>
         !(v is string s && (s == "0" || s == "") || v is double d && d == 0 || v == null);
 
+    // Unity's cast mode: 0 off, 1 on, 2 two-sided, 3 shadows only. The engine has no two-sided caster.
+    private static string ShadowCastingName(object? mode) =>
+        !Truthy01(mode) ? "Off" : AsNum(mode, 1) == 3 ? "ShadowsOnly" : "On";
+
     // JS `v || dflt` string coalescing (falsy: undefined/null/'').
     private static string OrDefaultString(object? v, string dflt) => v switch
     {
@@ -317,7 +321,7 @@ internal static class SceneStructure
                 SceneNode? node = st.TryGet(nid);
                 if (node == null) continue;
                 node.RendererEnabled = Truthy01(d.Data["m_Enabled"]);
-                node.CastShadows = Truthy01(d.Data["m_CastShadows"]);
+                node.ShadowCasting = ShadowCastingName(d.Data["m_CastShadows"]);
                 node.ReceiveShadows = Truthy01(d.Data["m_ReceiveShadows"]);
                 if (d.Data["m_Materials"] is YamlList mats && mats.Count > 0)
                 {
@@ -798,7 +802,7 @@ internal static class SceneStructure
                 break;
             case "m_IsActive": node.Active = Truthy01(value); break;
             case "m_Enabled": node.RendererEnabled = Truthy01(value); break;
-            case "m_CastShadows": node.CastShadows = Truthy01(value); break;
+            case "m_CastShadows": node.ShadowCasting = ShadowCastingName(value); break;
             case "m_ReceiveShadows": node.ReceiveShadows = Truthy01(value); break;
             default: break;
         }

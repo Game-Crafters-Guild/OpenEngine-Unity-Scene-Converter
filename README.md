@@ -480,8 +480,7 @@ Transform.position = (98.54, -87.256, 15.582)
 Transform.rotation = (0, 0, 0, 1)          ; quaternion x,y,z,w
 Transform.scale = (0.91237, 1.1877, 0.91237)
 MeshRenderer.meshAsset = [path="fbx/environment/sm_env_tree_03.fbx" guid="bdd66329-..."]
-MeshRenderer.renderLayerMask = 1
-MeshRenderer.castShadows = true
+MeshRenderer.shadowCasting = On            ; Off, On, or ShadowsOnly
 MeshRenderer.receiveShadows = true
 ```
 

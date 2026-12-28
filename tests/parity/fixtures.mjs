@@ -86,7 +86,7 @@ function meshObjectYaml(base, name, fbxGuid, opts = {}) {
         'MeshRenderer:',
         `  m_GameObject: {fileID: ${base}}`,
         `  m_Enabled: ${opts.disabled ? 0 : 1}`,
-        `  m_CastShadows: ${opts.noCast ? 0 : 1}`,
+        `  m_CastShadows: ${opts.castMode ?? 1}`,
         `  m_ReceiveShadows: ${opts.noReceive ? 0 : 1}`,
     ];
     if (opts.matGuids && opts.matGuids.length) {
@@ -1149,7 +1149,9 @@ export function buildCorpus(root) {
             meshObjectYaml(2600, 'TwoMat', null, { matGuids: [M(1), M(3)] }),
             meshObjectYaml(2700, 'MissingMat', null, { matGuids: ['00000000000000000000000000abcdef'] }),
             meshObjectYaml(2800, 'Hidden', null, { inactive: true }),
-            meshObjectYaml(2900, 'DisabledRenderer', null, { disabled: true, noCast: true, noReceive: true }),
+            meshObjectYaml(2900, 'DisabledRenderer', null, { disabled: true, castMode: 0, noReceive: true }),
+            meshObjectYaml(2910, 'TwoSidedCaster', null, { castMode: 2 }),
+            meshObjectYaml(2920, 'ShadowProxy', null, { castMode: 3 }),
             lightYaml(300, 'Sun', 1),
             // Skinned renderer/camera/particles are counted skips; disabled LOD source metadata is retained.
             [

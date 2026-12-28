@@ -33,7 +33,7 @@ internal sealed class SceneNode
     public double MatCount = 1;
     public List<UnityObjectReference?> MaterialRefs = [];
     public IReadOnlyList<string?> MatGuids => MaterialRefs.Select(r => r is { Embedded: false } ? r.Guid : null).ToArray();
-    public bool CastShadows = true;
+    public string ShadowCasting = "On"; // the engine's name: Off, On, or ShadowsOnly
     public bool ReceiveShadows = true;
     public bool RendererEnabled = true;
     public bool Skinned;
@@ -64,7 +64,7 @@ internal sealed class SceneNode
             MeshPrimitive = MeshPrimitive,
             MatCount = MatCount,
             MaterialRefs = [.. MaterialRefs],
-            CastShadows = CastShadows,
+            ShadowCasting = ShadowCasting,
             ReceiveShadows = ReceiveShadows,
             RendererEnabled = RendererEnabled,
             Skinned = Skinned,

@@ -416,8 +416,7 @@ internal static class Emitter
 
         void EmitMeshCommon(SceneNode n, bool hidden)
         {
-            output.Add("MeshRenderer.renderLayerMask = 1");
-            output.Add($"MeshRenderer.castShadows = {(n.CastShadows ? "true" : "false")}");
+            output.Add($"MeshRenderer.shadowCasting = {n.ShadowCasting}");
             output.Add($"MeshRenderer.receiveShadows = {(n.ReceiveShadows ? "true" : "false")}");
             if (!n.RendererEnabled || hidden) output.Add("MeshRenderer.enabled = false");
         }
