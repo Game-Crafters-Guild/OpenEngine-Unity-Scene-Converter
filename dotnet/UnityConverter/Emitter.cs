@@ -414,9 +414,11 @@ internal static class Emitter
             return hidden;
         }
 
+        var twoSidedCasters = new HashSet<SceneNode>();
         void EmitMeshCommon(SceneNode n, bool hidden)
         {
-            output.Add($"MeshRenderer.shadowCasting = {n.ShadowCasting}");
+            if (n.CastMode == 2) twoSidedCasters.Add(n);
+            output.Add($"MeshRenderer.shadowCasting = {(n.CastMode == 0 ? "Off" : n.CastMode == 3 ? "ShadowsOnly" : "On")}");
             output.Add($"MeshRenderer.receiveShadows = {(n.ReceiveShadows ? "true" : "false")}");
             if (!n.RendererEnabled || hidden) output.Add("MeshRenderer.enabled = false");
         }
@@ -557,6 +559,8 @@ internal static class Emitter
         }
 
         foreach (string r in st.RootIds) EmitNode(r, null);
+        if (twoSidedCasters.Count > 0)
+            G.NoteDropped("renderer.shadowCasting", $"two-sided on {twoSidedCasters.Count} mesh(es), written as On: a side that the material culls casts no shadow", ctx.Verbose);
 
         if (emitted.SunEntityId != null)
         {

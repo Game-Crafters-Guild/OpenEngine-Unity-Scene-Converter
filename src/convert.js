@@ -268,7 +268,7 @@ function makeNode(name) {
         matCount: 1,          // material-part count; >1 => FBX loader split the mesh
                               // into <base>_0.._N-1 submeshes (one per material)
         materialRefs: [],     // authoritative scoped source references, in renderer slot order
-        shadowCasting: 'On', receiveShadows: true, rendererEnabled: true,
+        castMode: 1, receiveShadows: true, rendererEnabled: true,
         skinned: false, nonStaticFbx: false,
         light: null,          // {type:'directional'|'point', color, intensity, range, shadows, enabled}
         urpShadowTier: null,  // UniversalAdditionalLightData tier (0/1/2 = low/med/high), if present
@@ -308,8 +308,6 @@ const asNum = (v, dflt) => {
     return Number.isFinite(f) ? f : dflt;
 };
 const truthy01 = (v) => !(v === '0' || v === 0 || v === '' || v === undefined || v === null);
-// Unity's cast mode: 0 off, 1 on, 2 two-sided, 3 shadows only. The engine has no two-sided caster.
-const shadowCastingName = (mode) => !truthy01(mode) ? 'Off' : asNum(mode, 1) === 3 ? 'ShadowsOnly' : 'On';
 
 function readTRS(node, t) {
     const p = t.m_LocalPosition || {}, r = t.m_LocalRotation || {}, s = t.m_LocalScale || {};
@@ -1145,7 +1143,7 @@ function buildFileStructure(ctx, unityGuid, stack) {
             const node = st.nodes.get(nid);
             if (!node) continue;
             node.rendererEnabled = truthy01(d.data.m_Enabled);
-            node.shadowCasting = shadowCastingName(d.data.m_CastShadows);
+            node.castMode = asNum(d.data.m_CastShadows, 0);
             node.receiveShadows = truthy01(d.data.m_ReceiveShadows);
             // A real (non-instanced) MeshRenderer serializes its material slots
             // inline. The FBX loader splits a multi-material mesh into one submesh
@@ -1511,7 +1509,7 @@ function applyModification(node, prop, value) {
         case 'm_Name': if (value) node.name = String(value); break;
         case 'm_IsActive': node.active = truthy01(value); break;
         case 'm_Enabled': node.rendererEnabled = truthy01(value); break;
-        case 'm_CastShadows': node.shadowCasting = shadowCastingName(value); break;
+        case 'm_CastShadows': node.castMode = asNum(value, 0); break;
         case 'm_ReceiveShadows': node.receiveShadows = truthy01(value); break;
         default: break; // m_RootOrder, hints, materials, ... ignored in v1
     }
@@ -1974,8 +1972,11 @@ function emitScene(ctx, st, sceneName) {
         }
         for (const c of n.children) emitNode(c, eid);
     };
+    // Unity's cast mode: 0 off, 1 on, 2 two-sided, 3 shadows only.
+    const twoSidedCasters = new Set();
     const emitMeshCommon = (n, hidden) => {
-        out.push(`MeshRenderer.shadowCasting = ${n.shadowCasting}`);
+        if (n.castMode === 2) twoSidedCasters.add(n);
+        out.push(`MeshRenderer.shadowCasting = ${n.castMode === 0 ? 'Off' : n.castMode === 3 ? 'ShadowsOnly' : 'On'}`);
         out.push(`MeshRenderer.receiveShadows = ${n.receiveShadows ? 'true' : 'false'}`);
         if (!n.rendererEnabled || hidden) out.push(`MeshRenderer.enabled = false`);
     };
@@ -2000,6 +2001,8 @@ function emitScene(ctx, st, sceneName) {
     };
 
     for (const r of st.rootIds) emitNode(r, null);
+    if (twoSidedCasters.size)
+        noteDropped('renderer.shadowCasting', `two-sided on ${twoSidedCasters.size} mesh(es), written as On: a side that the material culls casts no shadow`, ctx.verbose);
 
     // Ambient/sky: this engine has NO flat ambient — all ambient light is
     // sky-derived IBL irradiance, and the sky only exists via a SkyEnvironment

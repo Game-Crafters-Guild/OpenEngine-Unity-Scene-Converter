@@ -62,7 +62,7 @@ test('each cast mode becomes the shadow casting of the engine, and no removed fi
         + cube(500, 'ShadowProxy', 3) + instance);
     const out = path.join(dir, 'Shadows_unity.scene');
     const run = spawnSync(process.execPath,
-        [CONVERT, '--pkg', path.join(dir, 'pkg'), '--scene', 'Shadows.unity', '--out', out], { encoding: 'utf8' });
+        [CONVERT, '--pkg', path.join(dir, 'pkg'), '--scene', 'Shadows.unity', '--out', out, '--json'], { encoding: 'utf8' });
     assert.equal(run.status, 0, run.stderr);
 
     const text = fs.readFileSync(out, 'utf8');
@@ -74,4 +74,5 @@ test('each cast mode becomes the shadow casting of the engine, and no removed fi
     assert.equal(casting.ShadowProxy, 'ShadowsOnly');
     assert.equal(casting.Overridden, 'Off');
     assert.doesNotMatch(text, /castShadows|renderLayerMask/);
+    assert.match(run.stdout, /two-sided on 1 mesh\(es\), written as On/);
 });
