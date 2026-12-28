@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Unity Importer — User Guide</title>
+<link rel="canonical" href="https://game-crafters-guild.github.io/OpenEngine-Unity-Scene-Converter/">
 <style>
 :root {
     --bg: #0e1013;
@@ -195,8 +196,8 @@ pack uses them) project-side water/waterfall surface shaders.
     <div class="panel-title">Before you start</div>
     <ul>
         <li><strong>The converter ships with the editor.</strong> If the modal reports
-            <em>"Converter tool is not staged,"</em> the editor was built on a machine without
-            Node.js ≥ 22 — install Node and rebuild the editor.</li>
+            <em>"Converter assembly is missing from the unity-import package,"</em> rebuild the Editor: the build
+            stages its packages again.</li>
         <li><strong>No pre-steps — the pack brings everything.</strong> Mesh references are
             matched against models already in your project first; anything missing is
             <em>extracted from the pack itself</em> into <code>Models_Unity/</code>, and

@@ -10,6 +10,9 @@ aberration, SSAO) pulled from a real Unity project.
 
 Zero runtime dependencies — Node.js stdlib only.
 
+The [user guide](https://game-crafters-guild.github.io/OpenEngine-Unity-Scene-Converter/)
+shows the import in the editor and the command line, step by step.
+
 ## Install
 
 ```
