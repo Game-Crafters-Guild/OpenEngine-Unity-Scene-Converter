@@ -1,4 +1,4 @@
-// Surface shader: Stylized Water FLOW front-end (Synty ElvenRealm "Waterfall_Emissive", GUID 88fd8f21).
+// Surface shader: Stylized Water FLOW front-end (Synty "Waterfall_Emissive", GUID 88fd8f21).
 //
 // THIS FILE IS PROJECT/EXAMPLE-SIDE, NOT AN ENGINE BUILT-IN. It demonstrates that a user can author
 // a new lit surface entirely with the shipped material APIs — no engine C++ table edits. It reads
@@ -17,9 +17,8 @@
 // hands off to the UNCHANGED OpenPBR BRDF — it is a front-end, not a lighting model (same
 // discipline as triplanar_pbr.glsl / standard_pbr.glsl).
 //
-// Blend: authored OPAQUE (matches every shipped Synty 88fd8f21 material — see
-// user-shader-extensibility-2026-07.html §5). The material's "alphaMode" owns the blend; flip it to
-// "Blend" for the translucent Water_01 look — the shader already writes opacity, so it is one field.
+// Blend: authored OPAQUE (matches every shipped Synty 88fd8f21 material). The material's
+// "alphaMode" owns the blend; flip it to "Blend" for the translucent Water_01 look — the shader already writes opacity, so it is one field.
 //
 // Generic user-param mapping (authored by NAME in the .material, no engine lane per property):
 //   Mat.uUser0 = (scrollSpeedX, scrollSpeedY, overlayPower, fresnelPower)   -> "user0".."user3"
@@ -28,9 +27,7 @@
 //   Mat.uBaseColor = Water_Color (rgb tint; a = opacity, used only when alphaMode = Blend)
 //   metallic / roughness via the standard "metallic" / "roughness" props (Mat.uParams0.x / .y)
 //
-// FALLS extension: the vertical 3-texture waterfall (GUID 87c14512) is a runtime branch away — no
-// keyword needed (see the assessment doc §3·D). Add a "user8" mode flag and sample slots 2/3 for the
-// extra flow layers. Left out here to keep the FLOW slice focused and verifiable.
+// FALLS: the vertical 3-texture waterfall (GUID 87c14512) has its own surface, waterfall_fx.glsl.
 //
 // Declared texture set (named-slot resolution). Both are engine WELL-KNOWN names, so they keep their
 // canonical ordinals (albedoMap = 0, normalMap = 1) — declaring them opts this surface into the
