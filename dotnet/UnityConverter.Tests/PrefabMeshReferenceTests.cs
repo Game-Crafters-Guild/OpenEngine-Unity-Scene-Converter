@@ -129,6 +129,7 @@ public class PrefabMeshReferenceTests
 
     [Theory]
     [InlineData("64", "MeshCollider")]
+    [InlineData("137", "SkinnedMeshRenderer")]
     [InlineData("199", "ParticleSystemRenderer")]
     public void MeshOverrideOfAComponentThatIsNotConvertedLeavesTheDrawnMeshAlone(string classId, string component)
     {

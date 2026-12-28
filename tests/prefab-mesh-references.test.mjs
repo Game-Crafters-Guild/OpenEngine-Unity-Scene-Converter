@@ -179,10 +179,14 @@ test('null replacement clears inherited geometry without changing a sibling inst
     assert.equal(emitScene(ctx,st,'Null').emitted.meshEntities,2);
 });
 
-test('a mesh override of a collider or a particle renderer leaves the drawn mesh alone',t=>{
-    const f=fixture(t),COLLIDER='9007199254741005',PARTICLES='9007199254741007';
+test('a mesh override of a collider, a skinned renderer, or a particle renderer leaves the drawn mesh alone',t=>{
+    const f=fixture(t),COLLIDER='9007199254741005',SKINNED='9007199254741007',PARTICLES='9007199254741009';
     f.put(G.base,'Base.prefab',base()+`--- !u!64 &${COLLIDER}
 MeshCollider:
+  m_GameObject: {fileID: 11}
+  m_Mesh: {fileID: 4300000, guid: ${G.meshA}, type: 2}
+--- !u!137 &${SKINNED}
+SkinnedMeshRenderer:
   m_GameObject: {fileID: 11}
   m_Mesh: {fileID: 4300000, guid: ${G.meshA}, type: 2}
 --- !u!199 &${PARTICLES}
@@ -190,7 +194,7 @@ ParticleSystemRenderer:
   m_GameObject: {fileID: 11}
   m_Mesh: {fileID: 4300000, guid: ${G.meshA}, type: 2}
 `);
-    for(const target of [COLLIDER,PARTICLES]){
+    for(const target of [COLLIDER,SKINNED,PARTICLES]){
         f.put(G.scene,'Other.unity',instance('2000',G.base,modification(G.base,target,'m_Mesh',replacement)));
         const st=buildFileStructure(f.ctx(),G.scene,[]);
         assert.deepEqual(st.nodes.get(st.rootIds[0]).meshRef,{guid:G.meshA,fileID:'4300000'});
