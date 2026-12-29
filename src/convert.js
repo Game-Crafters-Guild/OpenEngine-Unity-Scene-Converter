@@ -326,6 +326,7 @@ function makeNode(name) {
         matCount: 1,          // material-part count; >1 => FBX loader split the mesh
                               // into <base>_0.._N-1 submeshes (one per material)
         materialRefs: [],     // authoritative scoped source references, in renderer slot order
+        laterLevelMaterials: {}, // "<name>/<slot>" -> guid, of the levels that the model has after this mesh
         castMode: 1, receiveShadows: true, rendererEnabled: true,
         skinned: false, nonStaticFbx: false,
         light: null,          // {type:'directional'|'point', color, intensity, range, shadows, enabled}
@@ -912,7 +913,7 @@ function parseFbxBinary(buf) {
                 case 'L': props.push(buf.readBigInt64LE(q)); q += 8; break;
                 case 'S': case 'R': {
                     const n = buf.readUInt32LE(q); q += 4;
-                    props.push(t === 'S' ? buf.toString('latin1', q, q + n) : null);
+                    props.push(t === 'S' ? buf.toString('utf8', q, q + n) : null);
                     q += n; break;
                 }
                 case 'f': case 'd': case 'l': case 'i': case 'b': {
@@ -949,9 +950,10 @@ function parseFbxBinary(buf) {
     return { version, roots };
 }
 
-// Returns { meshes: [{ id, name, meshName, parent, offset, hasParts }], canSplit }: the mesh-bearing nodes of an FBX,
-// where offset is the node's rest position in the model frame (engine metres) and meshName is the name that the
-// engine gives to the mesh: that of the geometry, or of the node. Null when the FBX is ASCII or unreadable.
+// Returns { meshes: [{ id, name, meshName, parent, offset, hasParts }], canSplit, objects: [{ id, name, parent, mesh }] }: the
+// mesh-bearing nodes of an FBX, where offset is the node's rest position in the model frame (engine metres) and meshName
+// is the name that the engine gives to the mesh: that of the geometry, or of the node. `objects` are all nodes, also
+// those without a mesh, for which `mesh` is false. Null when the FBX is ASCII or unreadable.
 function scanFbxMeshNodes(entry) {
     if (fbxNodeCache.has(entry.dir)) return fbxNodeCache.get(entry.dir);
     const scan = readFbxMeshNodes(assetFile(entry));
@@ -1028,7 +1030,7 @@ function readFbxMeshNodes(file) {
         out.push({ id: m.id, name: m.name, meshName: m.meshName || m.name, parent: m.parent, offset: m.offset, hasParts: !!m.hasParts });
     }
     // A model with named geometry (e.g. "Mesh.011") stays whole: several nodes can have one name there.
-    return { meshes: out, canSplit: ![...geometryNames.values()].some(Boolean) };
+    return { meshes: out, canSplit: ![...geometryNames.values()].some(Boolean), objects: [...models.values()].map(({ id, name, parent, mesh }) => ({ id, name, parent, mesh })) };
 }
 
 // Build the node structure of a Unity YAML file (scene or prefab).
@@ -1055,9 +1057,12 @@ function buildFileStructure(ctx, unityGuid, stack) {
             sourceGuid: unityGuid, documents: new Map(), lodGroups: [], anchorToLodGroup: new Map(), unsupportedStructuralOperations: [],
             nodes: new Map([[root.id, root]]),
             anchorToNode: new Map(), anchorTypes: new Map(),
+            objectsWithoutNode: new Map(), // id -> { name, type, levelOf }: levelOf is the node of the mesh that a later level belongs to
+            hasPartIds: false, hasAllIds: false, // set when the ids below the root are known, and when none is missing
             rootIds: [root.id], removedIds: new Set(),
         };
-        const parts = []; // { name, nodeId, isBody, hasParts } of each mesh
+        const parts = []; // { id, name, nodeId, isBody, hasParts } of each mesh
+        const scan = root.nonStaticFbx ? null : scanFbxMeshNodes(pkgEntry);
         // Split a multi-node prop into root + one child per extra mesh node so
         // the sub-parts (glass, lids, drawers, telescope tube) are emitted. Each
         // child binds its named submesh (Mesh.Name == FBX node name) at the rest
@@ -1072,13 +1077,15 @@ function buildFileStructure(ctx, unityGuid, stack) {
         // rest offset — or every offset sub-part mirrors to the wrong side of its
         // parent (telescope arm, cart door). Verified against the engine's own
         // spawn_model oracle: scope Arm_01 raw x=-0.1418 -> engine x=+0.1418.
-        if (!root.nonStaticFbx) {
-            const { meshes, canSplit } = scanFbxMeshNodes(pkgEntry) ?? { meshes: [] };
+        if (scan) {
+            const { meshes, canSplit } = scan;
             if (meshes.length) {
-                const rootScan = meshes.find(n => n.name === stem)
-                    || meshes.find(n => n.parent === null) || meshes[0];
+                const found = meshes.find(n => n.name === stem) || meshes.find(n => n.parent === null) || meshes[0];
+                // Of a mesh with levels, the body is level 0, also when the file lists a later level first.
+                const [, base] = /^(.+)_LOD\d+$/i.exec(found.name) ?? [];
+                const rootScan = (base && meshes.find(n => n.name.toLowerCase() === `${base}_lod0`.toLowerCase())) || found;
                 root.meshName = rootScan.meshName;
-                parts.push({ name: rootScan.name, nodeId: root.id, isBody: true });
+                parts.push({ id: rootScan.id, name: rootScan.name, nodeId: root.id, isBody: true });
                 for (const sn of canSplit ? meshes : []) {
                     if (sn === rootScan || kFbxAuxNodeRe.test(sn.name)) continue;
                     const child = makeNode(sn.name);
@@ -1094,12 +1101,12 @@ function buildFileStructure(ctx, unityGuid, stack) {
                     child.order = st.nodes.size;
                     st.nodes.set(child.id, child);
                     root.children.push(child.id);
-                    parts.push({ name: sn.name, nodeId: child.id, hasParts: sn.hasParts });
+                    parts.push({ id: sn.id, name: sn.name, nodeId: child.id, hasParts: sn.hasParts });
                     stats.fbxSubPartNodes++;
                 }
             }
         }
-        indexModelIds(st, pkgEntry, parts);
+        indexModelIds(st, pkgEntry, scan?.objects, parts);
         ctx.structureCache.set(unityGuid, st);
         return st;
     }
@@ -1360,39 +1367,81 @@ const TRS_PROPS = new Set([
 // The other changes that applyModification takes.
 const OBJECT_PROPS = new Set(['m_Name', 'm_IsActive', 'm_Enabled', 'm_CastShadows', 'm_ReceiveShadows']);
 
-// The ids that every model gives to the object, the transform, and the renderer at its root (fileIdsGeneration 2).
-const MODEL_ROOT_IDS = { 1: '919132149155446097', 4: '-8679921383154817045', 23: '-7511558181221131132' };
+const RENDERER_CLASSES = { 23: 'MeshRenderer', 33: 'MeshFilter', 137: 'SkinnedMeshRenderer' };
+// Components that have no node here.
+const OTHER_MODEL_CLASSES = { 20: 'Camera', 64: 'MeshCollider', 95: 'Animator', 108: 'Light', 111: 'Animation', 205: 'LODGroup' };
+const MODEL_CLASSES = { 1: 'GameObject', 4: 'Transform', ...RENDERER_CLASSES, ...OTHER_MODEL_CLASSES };
+// The id of an object of a model of the newer kind (fileIdsGeneration 2), or of a component of it. `objectPath` has a
+// slash before each name, and is empty for the root.
+const modelObjectId = (type, objectPath) =>
+    xxHash64(`Type:${MODEL_CLASSES[type]}->//RootNode/root${objectPath}${type === '1' ? '' : `/${MODEL_CLASSES[type]}`}0`);
+
 // `100002: Lid`, or since 2019 `1: 100002` with `second: Lid` in the next line.
 const MODEL_ID_RE = /^ +(\d+): (?:(-?\d+)\r?\n +second: )?(.*)$/gm;
 
 // The ids that an older model lists in its import settings: [{ id, type, name }]. The class is in an id of that kind.
-// `hasNewerIds` is set for a model of the newer kind, whose ids are hashes.
+// `hasNewerIds` is set for a model of the newer kind, whose ids are hashes, and `keepsTop` for one that keeps a single
+// object at the top below the root.
 function readModelIds(entry) {
     const settingsFile = path.join(entry.dir, 'asset.meta');
     const settings = fs.existsSync(settingsFile) ? fs.readFileSync(settingsFile, 'utf8') : '';
     const ids = Array.from(settings.matchAll(MODEL_ID_RE), ([, first, second, name]) =>
         ({ id: second ?? first, type: second ? first : first.slice(0, -5), name: name.trim() }));
-    return { ids, hasNewerIds: /^ +fileIdsGeneration: 2\r?$/m.test(settings) };
+    return { ids, hasNewerIds: /^ +fileIdsGeneration: 2\r?$/m.test(settings), keepsTop: /^ +preserveHierarchy: 1\r?$/m.test(settings) };
 }
 
-// The nodes of the ids that a model gives to its objects. Of the newer kind, only the ids at the root are known.
-function indexModelIds(st, entry, parts) {
-    const { ids, hasNewerIds } = readModelIds(entry);
+// The path of each object of a model below the root: a single object at the top is the root itself, unless the import
+// settings keep it. An object whose path another one has too is not in the result: its id is not known.
+function modelObjectPaths(objects, keepsTop) {
+    const byId = new Map(objects.map(object => [object.id, object])), tops = objects.filter(object => !object.parent);
+    const paths = new Map(tops.length === 1 && !keepsTop ? [[tops[0].id, '']] : []);
+    const pathOf = object => {
+        if (!paths.has(object.id)) {
+            paths.set(object.id, ''); // ends a circle of parents, which only a damaged file has
+            paths.set(object.id, `${object.parent ? pathOf(byId.get(object.parent)) : ''}/${object.name}`);
+        }
+        return paths.get(object.id);
+    };
+    const count = new Map();
+    for (const object of objects) count.set(pathOf(object), (count.get(pathOf(object)) ?? 0) + 1);
+    return new Map([...paths].filter(([, objectPath]) => count.get(objectPath) === 1));
+}
+
+// The nodes of the ids that a model gives to its objects, and the names of the objects that have no node. An older model
+// lists its ids. A newer one does not, and its ids come from `objects`; without them only the ids at the root are known.
+function indexModelIds(st, entry, objects, parts) {
+    const { ids, hasNewerIds, keepsTop } = readModelIds(entry);
     const index = (id, type, nodeId) => { st.anchorToNode.set(id, nodeId); st.anchorTypes.set(id, type); };
-    for (const [type, id] of Object.entries(MODEL_ROOT_IDS)) index(id, type, st.rootIds[0]);
+    const indexObject = (id, type, name, part) => {
+        // The node of a part has its place in the model, not in its parent, and the parts below it are beside it: a
+        // change of the place, or of a part with parts, has no counterpart.
+        if (part && (RENDERER_CLASSES[type] || (type === '1' && !part.isBody && !part.hasParts))) return index(id, type, part.nodeId);
+        const [, base] = /^(.+)_LOD\d+$/i.exec(name) ?? [];
+        const near = base && RENDERER_CLASSES[type] && parts.find(p => [base, `${base}_LOD0`].some(first => p.name.toLowerCase() === first.toLowerCase()));
+        st.objectsWithoutNode.set(id, { name, type, levelOf: near ? near.nodeId : null });
+    };
+    const paths = hasNewerIds && objects ? modelObjectPaths(objects, keepsTop) : null;
+    st.hasPartIds = !!paths;
+    st.hasAllIds = st.hasPartIds && paths.size === objects.length;
     st.isRootListed = hasNewerIds;
+    for (const type of paths ? ['1', '4'] : ['1', '4', '23']) index(modelObjectId(type, ''), type, st.rootIds[0]);
     for (const { id, type, name } of ids) {
-        const isRenderer = ['23', '33', '137'].includes(type);
         if (name === '//RootNode') {
             st.isRootListed = true;
-            if (isRenderer || ['1', '4'].includes(type)) index(id, type, st.rootIds[0]);
+            if (RENDERER_CLASSES[type] || ['1', '4'].includes(type)) index(id, type, st.rootIds[0]);
             continue;
         }
         const [part, other] = parts.filter(p => p.name === name);
-        if (!part || other) continue;
-        // The node of a part has its place in the model, not in its parent, and the parts below it are beside it: a
-        // change of the place, or of a part with parts, has no counterpart.
-        if (isRenderer || (type === '1' && !part.isBody && !part.hasParts)) index(id, type, part.nodeId);
+        if (MODEL_CLASSES[type]) indexObject(id, type, name, other ? null : part);
+    }
+    if (!paths) return;
+    // The file does not say which other components an object has, so each one can have all of them.
+    const others = Object.keys(OTHER_MODEL_CLASSES);
+    for (const type of others) indexObject(modelObjectId(type, ''), type, st.nodes.get(st.rootIds[0]).name);
+    for (const { id, name, mesh } of objects) {
+        if (!paths.has(id)) continue;
+        const types = [...(paths.get(id) ? ['1', '4', ...others] : []), ...(mesh ? Object.keys(RENDERER_CLASSES) : [])];
+        for (const type of types) indexObject(modelObjectId(type, paths.get(id)), type, name, parts.find(p => p.id === id));
     }
 }
 
@@ -1418,21 +1467,36 @@ function findDocument(st, fileID) {
 }
 
 // The node and the class of a target, in the file itself or in a prefab nested in it. `removed` is set when an instance
-// in between took the target out: a change of it has no effect. Empty when no file lists it.
+// in between took the target out: a change of it has no effect. `object` is an object of a model without a node, as in
+// objectsWithoutNode. Empty when no file lists the target.
 function targetOf(st, fileID) {
     if (!isFileId(fileID)) return {};
     for (const id of signedIds(fileID)) {
         if (st.removedIds.has(id)) return { removed: true };
         if (st.anchorToNode.has(id)) return { nodeId: st.anchorToNode.get(id), type: st.anchorTypes.get(id) };
+        if (st.objectsWithoutNode?.has(id)) return { object: st.objectsWithoutNode.get(id) };
     }
     for (const [instanceId, inst] of st.instanceClones || []) {
         if (inst.hasOtherIds) continue;
         const nested = targetOf(inst.sub, nestedId(fileID, instanceId));
         if (nested.removed) return nested;
         if (nested.nodeId) return { nodeId: inst.map.get(nested.nodeId), type: nested.type };
+        if (nested.object) return { object: { ...nested.object, levelOf: inst.map.get(nested.object.levelOf) } };
     }
     return {};
 }
+
+// True when the id of each object of a file is known. A target that is not one of them is most likely an object that the
+// file had in an earlier version; the source keeps such a change and does nothing with it.
+function hasAllIds(st) {
+    st.hasAllIds ??= [...st.documents.values()].filter(doc => doc.classId === '1001').every(doc => {
+        const inst = st.instanceClones?.get(doc.anchor); // none for a prefab that is left out
+        return inst && !inst.hasOtherIds && hasAllIds(inst.sub);
+    });
+    return st.hasAllIds;
+}
+
+const noObjectFor = (props, object) => `The converter has no object for the changed ${props}${object ? ` of ${object.name}` : ''}`;
 
 // True when a file lists the root: a target that no file lists is then another object. Only a model without import
 // settings does not list it.
@@ -1445,6 +1509,7 @@ function isRootListed(st) {
 // True for a component that has no node, such as a collider or a script. A target that no file lists is not one: the
 // caller may take it for the root.
 function isComponentWithoutNode(st, fileID) {
+    if (OTHER_MODEL_CLASSES[targetOf(st, fileID).object?.type]) return true;
     const doc = findDocument(st, fileID);
     // A RectTransform at the root of a prefab places the instance.
     if (doc?.classId === '224') return (doc.data?.m_Father?.fileID ?? '0') !== '0';
@@ -1518,16 +1583,16 @@ function instanceName(ctx, doc) {
 
 // Takes the objects and components that the instance removes out of its clone. A component without a node, such as a
 // collider, was never converted.
-function applyRemovals(st, sub, map, groupClones, mod, instanceId, leaveOverrideOut) {
+function applyRemovals(st, sub, map, groupClones, mod, instanceId, leaveOverrideOut, isOutdated) {
     const idsOf = value => listOf(value).map(ref => ref?.fileID ?? '0').filter(id => id !== '0');
     const objects = idsOf(mod.m_RemovedGameObjects);
     for (const id of [...objects, ...idsOf(mod.m_RemovedComponents)]) {
-        const { nodeId, type, removed } = targetOf(sub, id);
+        const { nodeId, type, removed, object } = targetOf(sub, id);
         if (isFileId(id)) st.removedIds.add(nestedId(id, instanceId));
         const group = groupClones.get(sub.anchorToLodGroup.get(id));
         if (group) group.enabled = false;
         const node = st.nodes.get(map.get(nodeId));
-        if (!node && !removed && objects.includes(id)) leaveOverrideOut(`Unresolved removed object ${id}, so it is still there`);
+        if (!node && !removed && objects.includes(id) && !isOutdated(id, object)) leaveOverrideOut(`Unresolved removed object ${object?.name ?? id}, so it is still there`);
         if (!node) continue;
         if (type === '1') node.active = false;
         else if (type === '23' || type === '33') removeMesh(node);
@@ -1588,6 +1653,9 @@ function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
     const leaveOverrideOut = reason =>
         rootClone.problems.push({ kind: 'prefab.override', reason: `${reason} (${ctx.pkg.get(srcGuid).assetPath})` });
     groupState.problems.forEach(leaveOverrideOut);
+    const outdatedIds = new Set();
+    // Asked for a target without a node.
+    const isOutdated = (id, object) => !object && isFileId(id) && hasAllIds(sub) && !findDocument(sub, id) && !!outdatedIds.add(id);
 
     // Object references are not scalar properties. A missing/null replacement
     // must clear the inherited mesh; an unsupported replacement must never
@@ -1599,12 +1667,12 @@ function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
             leaveOverrideOut(`Mesh override target ${target?.guid ?? 'no guid'}/${lodSource.idText(target)} is outside the prefab`);
             continue;
         }
-        // A mesh collider (64), a skinned renderer (137), and a particle renderer (199) are not converted.
-        if (['64', '137', '199'].includes(findDocument(sub, target.fileID)?.classId)) continue;
-        const { nodeId, type, removed } = targetOf(sub, target.fileID);
-        if (removed) continue;
+        const { nodeId, type, removed, object } = targetOf(sub, target.fileID);
+        // A mesh collider (64) is not converted, nor a skinned (137) or a particle renderer (199) of a prefab.
+        if (removed || object?.type === '64' || ['64', '137', '199'].includes(findDocument(sub, target.fileID)?.classId)) continue;
         let node = nodeId && type === '33' ? st.nodes.get(map.get(nodeId)) : null;
-        if (!node && isSingleModel(sub) && !findDocument(sub, target.fileID)) node = rootClone;
+        if (!node && !object && !hasAllIds(sub) && isSingleModel(sub) && !findDocument(sub, target.fileID)) node = rootClone;
+        if (!node && !nodeId && isOutdated(target.fileID, object)) continue;
         if (!node) {
             leaveOverrideOut(`Unresolved MeshFilter override ${lodSource.idText(target)}, so the mesh of the prefab stays`);
         } else if (!m.objectReference || m.objectReference.fileID === undefined) {
@@ -1626,8 +1694,8 @@ function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
     // glass, window glass, drawer front — that a single-mesh heuristic bound to
     // the body (or dropped entirely once >1 renderer was overridden).
     //
-    // A renderer id the source doesn't index (one below the root of a model with
-    // ids of the newer kind) has no node to resolve to.
+    // A renderer id the source doesn't index (one of a model that cannot be read) has
+    // no node to resolve to.
     // A SINGLE-target instance then falls back to the sole mesh clone — the
     // dominant wrapper-prefab case, and how the previous pass bound everything.
     // A MULTI-target instance gets no fallback: smearing a partial recolour onto
@@ -1676,13 +1744,20 @@ function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
             const singleTarget = matByTarget.size === 1;
             for (const [t, rec] of matByTarget) {
                 materialSeenTargets.add(t);
-                const { nodeId, type, removed } = targetOf(sub, t);
-                if (removed) continue;
+                const { nodeId, type, removed, object } = targetOf(sub, t);
+                if (removed || (!nodeId && isComponentWithoutNode(sub, t))) continue;
+                const near = object && st.nodes.get(map.get(object.levelOf));
+                if (near) {
+                    const materials = Object.fromEntries([...rec.slots].map(([idx, ref]) => [`${object.name}/${idx}`, ref?.guid]));
+                    near.laterLevelMaterials = { ...near.laterLevelMaterials, ...materials };
+                    continue;
+                }
                 let node = ['23', '137'].includes(type) ? st.nodes.get(map.get(nodeId)) : null;
-                if (!node && singleTarget && sub.isFbx) node = soleMeshClone;
+                if (!node && !object && singleTarget && sub.isFbx && !sub.hasPartIds) node = soleMeshClone;
+                if (!node && isOutdated(t, object)) continue;
                 if (!node) {
                     stats.droppedMaterialOverrides += [...rec.slots.values()].filter(Boolean).length;
-                    leaveOverrideOut('The converter has no object for the changed m_Materials');
+                    leaveOverrideOut(noObjectFor('m_Materials', object));
                     continue;
                 }
                 if (rec.size !== null) {
@@ -1707,7 +1782,7 @@ function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
     // computed id (Synty variant prefabs: prefab wrapping an FBX).
     let rootTransformCorr = null, rootGoCorr = null;
     if (strippedRefs) {
-        const isUnlisted = c => { const { nodeId, removed } = targetOf(sub, c); return !nodeId && !removed; };
+        const isUnlisted = c => { const { nodeId, removed, object } = targetOf(sub, c); return !nodeId && !removed && !object; };
         const un4 = strippedRefs.t4.filter(isUnlisted);
         const un1 = strippedRefs.t1.filter(isUnlisted);
         if (un4.length === 1) rootTransformCorr = un4[0];
@@ -1737,7 +1812,7 @@ function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
             leaveOverrideOut(`Invalid override target ${target}`);
             continue;
         }
-        const { nodeId, type, removed } = targetOf(sub, target);
+        const { nodeId, type, removed, object } = targetOf(sub, target);
         if (removed) continue;
         let node = nodeId ? st.nodes.get(map.get(nodeId)) : null;
         if (!node && isComponentWithoutNode(sub, target)) continue;
@@ -1750,11 +1825,12 @@ function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
             // change goes there only when the prefab has no second object.
             const isRoot = isKnownRoot || (!rootListed && (hasTrs ? !rootTransformCorr && !rootTrsApplied
                 : (hasName && !rootNameApplied) || (singleModel && !rootTransformCorr)));
+            if (!isRoot && isOutdated(target, object)) continue;
             if (!isRoot) {
                 if (hasTrs) stats[rootTransformCorr ? 'droppedDeepTrsOverrides' : 'modTargetConflicts']++;
                 else stats.droppedDeepPropOverrides++;
                 if (mods.some(m => m.propertyPath === 'm_IsActive' && !truthy01(m.value))) stats.droppedDeepActiveDisables++;
-                leaveOverrideOut(`The converter has no object for the changed ${used.join(', ')}`);
+                leaveOverrideOut(noObjectFor(used.join(', '), object));
                 continue;
             }
             if (hasTrs) rootTrsApplied = true;
@@ -1764,7 +1840,8 @@ function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
         }
         for (const m of mods) applyModification(node, m.propertyPath, m.value, type);
     }
-    applyRemovals(st, sub, map, groupState.clones, mod, doc.anchor, leaveOverrideOut);
+    applyRemovals(st, sub, map, groupState.clones, mod, doc.anchor, leaveOverrideOut, isOutdated);
+    if (outdatedIds.size) leaveOverrideOut(`No object has the id ${[...outdatedIds].join(' or ')}, so the change is left out; most likely an earlier version of the file had the object`);
 
     // Register for stripped-doc alias resolution (pass 4 of the container).
     if (!st.instanceClones) st.instanceClones = new Map();
@@ -2057,9 +2134,12 @@ function emitScene(ctx, st, sceneName) {
     // Without a project folder no model is copied, so a model of the package is enough.
     const isShown = (n) => n.rendererEnabled && isOn(n)
         && !!(n.meshPrimitive || meshOf(n) || (!ctx.modelSeedDir && ctx.pkg.has(n.meshRef.guid)));
-    const laterLevels = lodSource.meshesOfLaterLevels(st, hasMesh, isShown);
+    const { later: laterLevels, unlikeFirst } = lodSource.meshesOfLaterLevels(st, hasMesh, isShown);
     if (laterLevels.size) noteDropped('lodGroup.laterLevels', `${laterLevels.size} mesh object(s) of later levels left out: a mesh of the engine has its own levels`, ctx.verbose);
     const isMeshNode = (n) => hasMesh(n) && !laterLevels.has(n);
+    for (const n of st.nodes.values())
+        if (unlikeFirst.has(n) || (lodSource.hasOtherMaterial(Object.values(n.laterLevelMaterials), [n]) && isMeshNode(n) && isShown(n)))
+            noteLeftOut('lodGroup.levelMaterial', objectPath(st, n.id), 'A later level has a material of its own, and the engine draws it with the material of the first level');
     const keep = (nid) => {
         if (keepCache.has(nid)) return keepCache.get(nid);
         const n = st.nodes.get(nid);

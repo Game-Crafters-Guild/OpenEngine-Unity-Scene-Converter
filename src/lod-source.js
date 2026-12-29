@@ -151,20 +151,30 @@ function cloneGroups(st, sub, map, instanceId, modifications) {
 // The source shows one level of a group at a time, and a mesh of the engine has its own levels. So the scene gets the
 // first level that shows a mesh, and this gives the mesh objects of the levels after it. An object that another group
 // shows is not one of them. A group that is off shows all levels, and so does one whose members a prefab instance
-// changes, because these are not known.
+// changes, because these are not known. `unlikeFirst` has a mesh object of the first level for each group with a later
+// level of the same model that has another material.
 const kMembersRe = /^(m_Enabled$|m_LODs\.Array\.(size$|data\[\d+\]\.renderers))/;
 function meshesOfLaterLevels(st, isMeshNode, isShown) {
-    const shown = new Set(), later = new Set();
+    const shown = new Set(), later = new Set(), unlikeFirst = new Set();
     for (const group of st.lodGroups) {
         if (!group.enabled || group.unsupportedOverrides.some(change => kMembersRe.test(change.propertyPath))) continue;
         const levels = group.levels.map(level => level.renderers.map(member => st.nodes.get(member.nodeId)).filter(isMeshNode));
         const first = levels.findIndex(nodes => nodes.some(isShown));
         if (first < 0) continue;
         for (const node of levels[first]) shown.add(node);
-        for (const node of levels.slice(first + 1).flat()) later.add(node);
+        for (const node of levels.slice(first + 1).flat()) {
+            later.add(node);
+            const near = levels[first].filter(other => isShown(other) && other.meshRef && other.meshRef.guid === node.meshRef?.guid);
+            if (near.length && hasOtherMaterial(guidsOf(node), near)) unlikeFirst.add(near[0]);
+        }
     }
-    return new Set([...later].filter(node => !shown.has(node)));
+    return { later: new Set([...later].filter(node => !shown.has(node))), unlikeFirst };
 }
+const guidsOf = node => node.materialRefs.map(ref => ref?.guid);
+const hasOtherMaterial = (guids, nodes) => {
+    const known = new Set(nodes.flatMap(guidsOf));
+    return guids.some(guid => guid && !known.has(guid));
+};
 
 function unsupportedBindings(node) {
     const result = [];
@@ -189,4 +199,4 @@ function summarize(st) {
     }));
 }
 
-module.exports = { indexDocuments, idText, sourceReference, readGroups, cloneGroups, recordStructuralOperations, meshesOfLaterLevels, unsupportedBindings, summarize };
+module.exports = { indexDocuments, idText, sourceReference, readGroups, cloneGroups, recordStructuralOperations, meshesOfLaterLevels, hasOtherMaterial, unsupportedBindings, summarize };

@@ -225,11 +225,13 @@ reference illuminance:
   lights that the instance removes. Synty "variant" prefabs that wrap an FBX
   model prefab become a single mesh node.
 - A change of an instance finds its object in the prefab, in a prefab nested in
-  it (the id of a nested object is computed, so no file has to list it), and at
-  the root of a model. The parts below that root have ids that only the import
-  settings of an older model list: there a part takes changes of its renderer and
-  its mesh, and of its name and whether it is on when no part is below it. Every
-  other change of a part is left out and named.
+  it (the id of a nested object is computed, so no file has to list it), and in a
+  model. An older model lists the ids of its objects in its import settings, and
+  the id in a newer model is a hash of the path of the object. A part of a model
+  takes changes of its renderer and its mesh, and of its name and whether it is
+  on when no part is below it. Every other change of a part, such as its place,
+  is left out and named. A change with an id that no object has is named too:
+  most likely an earlier version of the file had the object.
 - An object shows the mesh that its reference names. An older model lists the ids
   of its meshes in its import settings, and the id in a newer model is a hash of
   the name of the mesh. The name of the object decides only when the model has no
@@ -253,8 +255,9 @@ converts everything else, and names the part in the report at the end (and in
 | `material.leftOut` | The material, because its file is missing or not readable: the mesh keeps the material of its model |
 | `texture.leftOut` | The texture; its material is converted without it |
 | `lodGroup.leftOut` | The record of the LOD group; its meshes are converted |
+| `lodGroup.levelMaterial` | The material of a later level of the object, for example of a card far away: the engine draws all levels of a mesh with the material of the first one |
 | `prefab.leftOut` | The whole instance: its prefab is missing, not readable, empty, or contains itself |
-| `prefab.override` | One change of the instance, because the converter has no object for it; the prefab's own value stays |
+| `prefab.override` | One change of the instance, because the converter has no object for it; the prefab's own value stays. Most likely nothing, when the line says that no object has the id |
 | `prefab.reference` | One entry of the file that names two objects or a foreign prefab, and the first one stays; or the parent of an object that is above itself |
 | `volume.leftOut` | The volume profile, because it is missing or not readable |
 
@@ -262,8 +265,8 @@ Parts with the same reason share a line, which names the first five and counts
 the others. A part of an object that is switched off is not named, because the
 object is not in the scene. A fault of the machine, such as a full disk, still
 stops the run. A reason that starts with "Fault of the converter" is a defect of
-this program: please report it. Guarded by `tests/left-out-parts.test.mjs` and
-`tests/instance-targets.test.mjs`.
+this program: please report it. Guarded by `tests/left-out-parts.test.mjs`,
+`tests/instance-targets.test.mjs` and `tests/model-parts.test.mjs`.
 
 ### Materials
 

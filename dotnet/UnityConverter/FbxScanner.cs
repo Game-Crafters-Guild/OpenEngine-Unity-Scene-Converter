@@ -25,10 +25,14 @@ internal static class FbxScanner
         public bool HasParts; // another mesh is below it
     }
 
-    /// The mesh nodes of a model.
+    /// A node of a model, with or without a mesh.
+    public sealed record ModelObject(string Id, string Name, string? Parent, bool HasMesh);
+
+    /// The nodes of a model.
     public sealed class Scan
     {
         public List<MeshNode> Meshes = [];
+        public List<ModelObject> Objects = [];
         // A model with named geometry (e.g. "Mesh.011") stays whole: several nodes can have one name there.
         public bool CanSplit;
         // Id of a mesh -> name of its node; see Resolvers.ModelMeshName.
@@ -112,7 +116,7 @@ internal static class FbxScanner
                     {
                         uint n = BinaryPrimitives.ReadUInt32LittleEndian(buf.AsSpan((int)q, 4));
                         q += 4;
-                        props.Add(t == 'S' ? Encoding.Latin1.GetString(buf, (int)q, (int)n) : null);
+                        props.Add(t == 'S' ? Encoding.UTF8.GetString(buf, (int)q, (int)n) : null);
                         q += n;
                         break;
                     }
@@ -286,7 +290,12 @@ internal static class FbxScanner
             m.Offset = [(a[0] + m.Pivot[0]) * cm, (a[1] + m.Pivot[1]) * cm, (a[2] + m.Pivot[2]) * cm];
             result.Add(new MeshNode { Id = m.Id, Name = m.Name, MeshName = m.MeshName.Length > 0 ? m.MeshName : m.Name, Parent = m.Parent, Offset = m.Offset, HasParts = m.HasParts });
         }
-        return new Scan { Meshes = result, CanSplit = geometryNames.Values.All(name => name.Length == 0) };
+        return new Scan
+        {
+            Meshes = result,
+            Objects = [.. modelOrder.Select(id => new ModelObject(id, models[id].Name, models[id].Parent, models[id].Mesh))],
+            CanSplit = geometryNames.Values.All(name => name.Length == 0),
+        };
     }
 
     // JS: `typeof p === 'bigint' ? p.toString() : String(p)` — L props are

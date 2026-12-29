@@ -37,9 +37,9 @@ public class LeftOutPartsTests
         "material.leftOut: BadMaterial: slot 0: Invalid source reference not-a-guid/2100000",
         "material.leftOut: LostMaterial: the package does not have the material a000000000000000000000000000000d",
             "prefab.override: PropWithBadOverrides: Invalid material array size 99999 (Assets/Prefabs/Prop.prefab)",
+            "prefab.override: PropWithBadOverrides: No object has the id 777, so the change is left out; most likely an earlier version of the file had the object (Assets/Prefabs/Prop.prefab)",
             "prefab.override: PropWithBadOverrides: Unresolved LODGroup override 777 (Assets/Prefabs/Prop.prefab)",
-            "prefab.override: PropWithBadOverrides: Unresolved MeshFilter override 777, so the mesh of the prefab stays (Assets/Prefabs/Prop.prefab)",
-            "prefab.override: PropWithRemovals: Unresolved removed object 888, so it is still there (Assets/Prefabs/Prop.prefab)",
+            "prefab.override: PropWithRemovals: No object has the id 888, so the change is left out; most likely an earlier version of the file had the object (Assets/Prefabs/Prop.prefab)",
         "texture.leftOut: a000000000000000000000000000000e: the package does not have it",
         ], scene.Report.Where(line => !line.StartsWith("lodGroup.runtimeSelection", StringComparison.Ordinal)));
     }
