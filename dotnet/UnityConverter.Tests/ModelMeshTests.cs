@@ -45,7 +45,7 @@ public class ModelMeshTests
     {
         var scene = new ConvertedPackage("model-meshes", "ModelMeshes.unity");
         // The engine changes them at 0.5 and 0.2 of the picture, the source at 0.125 and 0.05: two steps of log2 later.
-        Assert.Contains("LODGroup.bias = 2\n", scene.Entities["Trunk near"]);
+        Assert.Contains("LODGroup.bias = 1.5\n", scene.Entities["Trunk near"]);
         foreach (string name in new[] { "Trunk of all", "Leaves near", "Alone" }) Assert.DoesNotContain("LODGroup", scene.Entities[name]);
     }
 
@@ -59,7 +59,7 @@ public class ModelMeshTests
         Assert.Equal(["Near as it is"], ShownOf("as it is"));
         foreach (string name in new[] { "switched off", "disabled", "removed", "lost" }) Assert.Equal([$"Far {name}"], ShownOf(name));
         Assert.Equal(["Near with gaps"], ShownOf("with gaps"));
-        Assert.Contains("LODGroup.bias = 1\n", scene.Entities["Near with gaps"]);
+        Assert.Contains("LODGroup.bias = 0.5\n", scene.Entities["Near with gaps"]);
         foreach (string name in new[] { "In both levels", "With it" })
         {
             Assert.True(IsShown(name));

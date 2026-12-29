@@ -66,9 +66,9 @@ function readGroups(st, docs, leaveOut) {
 }
 
 // True for an entry that shows no mesh: it is empty, or its renderer is of another kind (trail, line, particle system,
-// sprite, billboard).
+// sprite, billboard, effect graph).
 const isWithoutMesh = (st, ref) =>
-    String(ref?.fileID) === '0' || (!!ref && !ref.guid && ['96', '120', '199', '212', '227'].includes(st.documents.get(ref.fileID)?.classId));
+    String(ref?.fileID) === '0' || (!!ref && !ref.guid && ['96', '120', '199', '212', '227', '73398921'].includes(st.documents.get(ref.fileID)?.classId));
 
 function readGroup(st, doc, ownerNodeId) {
     const d = doc.data;
@@ -186,8 +186,10 @@ function heightOf(group, index) {
     const change = group.unsupportedOverrides.findLast(({ propertyPath }) => propertyPath === `m_LODs.Array.data[${index}].screenRelativeHeight`);
     return change ? parseFloat(change.value) : group.levels[index].screenRelativeHeight;
 }
-// The same heights in the engine, for the levels that come with a model.
-const kEngineHeights = [0.5, 0.2, 0.08];
+// The same heights in the engine, for the levels that come with a model. The engine measures the sphere around the mesh,
+// and the source the longest side of the group. The sphere is wider by the root of 2 for a box with two long sides: a
+// pole has a factor of 1 and a cube one of 1.73.
+const kEngineHeights = [0.5, 0.2, 0.08].map(height => height * Math.SQRT1_2);
 // The steps of log2 that an object keeps its levels longer than the engine does, as the mean of all its switches.
 function levelBias(heights, first) {
     const steps = kEngineHeights.slice(first, heights.length).map((height, i) => Math.log2(height / heights[first + i])).filter(Number.isFinite);

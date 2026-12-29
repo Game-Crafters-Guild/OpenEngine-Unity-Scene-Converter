@@ -92,10 +92,10 @@ internal static class LodSource
     }
 
     // True for an entry that shows no mesh: it is empty, or its renderer is of another kind (trail, line, particle system,
-    // sprite, billboard).
+    // sprite, billboard, effect graph).
     private static bool IsWithoutMesh(FileStructure st, YamlMap? reference, string? rendererId) =>
         rendererId == "0" || (rendererId != null && string.IsNullOrEmpty(reference?.Str("guid"))
-            && st.Documents.GetValueOrDefault(rendererId)?.ClassId is "96" or "120" or "199" or "212" or "227");
+            && st.Documents.GetValueOrDefault(rendererId)?.ClassId is "96" or "120" or "199" or "212" or "227" or "73398921");
 
     private static LodSourceGroup ReadGroup(FileStructure st, UnityYamlDoc doc, string? owner)
     {
@@ -238,8 +238,11 @@ internal static class LodSource
         return change != null ? SceneStructure.AsNum(change["value"], double.NaN) : group.Levels[index].ScreenRelativeHeight;
     }
 
-    // The same heights in the engine, for the levels that come with a model.
-    private static readonly double[] kEngineHeights = [0.5, 0.2, 0.08];
+    // The same heights in the engine, for the levels that come with a model. The engine measures the sphere around the
+    // mesh, and the source the longest side of the group. The sphere is wider by the root of 2 for a box with two long
+    // sides: a pole has a factor of 1 and a cube one of 1.73.
+    private const double kRootOfHalf = 0.7071067811865476;
+    private static readonly double[] kEngineHeights = [0.5 * kRootOfHalf, 0.2 * kRootOfHalf, 0.08 * kRootOfHalf];
 
     // The steps of log2 that an object keeps its levels longer than the engine does, as the mean of all its switches.
     private static double LevelBias(List<double> heights, int first)

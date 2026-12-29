@@ -32,7 +32,7 @@ test('one level of a group is converted, by the name that the engine gives to a 
 
 test('the levels of an object change at about the heights of the source, also when an instance changes a height', () => {
     // The engine changes them at 0.5 and 0.2 of the picture, the source at 0.125 and 0.05: two steps of log2 later.
-    assert.match(entities.get('Trunk near'), /^LODGroup\.bias = 2$/m);
+    assert.match(entities.get('Trunk near'), /^LODGroup\.bias = 1\.5$/m);
     for (const name of ['Trunk of all', 'Leaves near', 'Alone']) assert.doesNotMatch(entities.get(name), /LODGroup/);
 });
 
@@ -48,7 +48,7 @@ test('a group whose first level is not shown gives the first level that is', () 
     assert.deepEqual(shownOf('as it is'), ['Near as it is']);
     for (const name of ['switched off', 'disabled', 'removed', 'lost']) assert.deepEqual(shownOf(name), [`Far ${name}`]);
     assert.deepEqual(shownOf('with gaps'), ['Near with gaps']);
-    assert.match(entities.get('Near with gaps'), /^LODGroup\.bias = 1$/m);
+    assert.match(entities.get('Near with gaps'), /^LODGroup\.bias = 0\.5$/m);
     for (const name of ['In both levels', 'With it']) assert.ok(shown(name) && !/LODGroup/.test(entities.get(name)), name);
     assert.deepEqual(shownOf('without group'), ['Near without group', 'Far without group']);
     assert.ok(entities.has('Near with nothing on') && entities.has('Far with nothing on'));
