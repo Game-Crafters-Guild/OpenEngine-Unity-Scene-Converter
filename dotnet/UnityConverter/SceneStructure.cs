@@ -65,6 +65,14 @@ internal static class SceneStructure
         node.Problems.RemoveAll(p => p.Kind == "mesh.leftOut");
     }
 
+    // Unity's LightType: 0 spot, 1 directional, 2 point, 3 area, 4 disc. A light of another type has no counterpart yet.
+    private static string? LightType(object? raw) => (raw != null ? Js.ToJsString(raw) : "1") switch
+    {
+        "1" => "directional",
+        "2" => "point",
+        _ => null,
+    };
+
     private static UnityObjectReference? MaterialReference(SceneNode node, YamlMap? reference, int slot, FileStructure st)
     {
         try
@@ -320,7 +328,7 @@ internal static class SceneStructure
         // Pass 4: stripped objects/components alias into expanded instance clones.
         foreach (UnityYamlDoc d in docs)
         {
-            if (!d.Stripped || d.ClassId is not ("4" or "1" or "23" or "33" or "205")) continue;
+            if (!d.Stripped || d.ClassId is not ("4" or "1" or "23" or "33" or "108" or "114" or "205")) continue;
             if (d.Data == null) continue;
             string? instAnchor = d.Data.Map("m_PrefabInstance")?.Str("fileID");
             string? corr = d.Data.Map("m_CorrespondingSourceObject")?.Str("fileID");
@@ -389,26 +397,25 @@ internal static class SceneStructure
             }
             else if (d.ClassId == "108")
             {
-                string uType = d.Data.Has("m_Type") && d.Data["m_Type"] != null ? Js.ToJsString(d.Data["m_Type"]) : "1";
+                string? type = LightType(d.Data["m_Type"]);
                 SceneNode? node = nid != null ? st.TryGet(nid) : null;
-                if (node != null && (uType == "1" || uType == "2"))
+                if (type != null && node != null) G.Stats.ConvertedLights++;
+                else G.Stats.SkippedLights++;
+                // A light of another type keeps its values: an instance can change the type.
+                if (node != null)
                 {
                     YamlMap col = d.Data.Map("m_Color") ?? new YamlMap();
                     object? shadowType = d.Data.Map("m_Shadows")?["m_Type"];
                     node.Light = new LightInfo
                     {
-                        Type = uType == "1" ? "directional" : "point",
+                        Type = type,
                         Color = [AsNum(col["r"], 1), AsNum(col["g"], 1), AsNum(col["b"], 1)],
                         Intensity = AsNum(d.Data["m_Intensity"], 1),
                         Range = AsNum(d.Data["m_Range"], 10),
                         Shadows = Truthy01(shadowType),
                         Enabled = Truthy01(d.Data["m_Enabled"]),
                     };
-                    G.Stats.ConvertedLights++;
-                }
-                else
-                {
-                    G.Stats.SkippedLights++;
+                    st.AnchorToNode[d.Anchor] = nid!;
                 }
             }
             else if (d.ClassId == "114")
@@ -422,6 +429,7 @@ internal static class SceneStructure
                         double v = AsNum(tier, double.NaN);
                         node.UrpShadowTier = double.IsNaN(v) ? null : v;
                     }
+                    st.AnchorToNode[d.Anchor] = nid;
                 }
             }
             else if (d.ClassId == "20")
@@ -553,7 +561,7 @@ internal static class SceneStructure
                 !kFileIdRe.IsMatch(d.Data.Map("m_CorrespondingSourceObject")!.Str("fileID")!) || NestedId(d.Data.Map("m_CorrespondingSourceObject")!.Str("fileID")!, instanceId) != d.Anchor)) continue;
             foreach (var (anchor, type) in instance.Sub.AnchorTypes)
             {
-                if (type is not ("23" or "33")) continue;
+                if (type is not ("23" or "33" or "108" or "114")) continue;
                 string alias = NestedId(anchor, instanceId);
                 string? sourceNode = instance.Sub.AnchorToNode.GetValueOrDefault(anchor);
                 string? clone = sourceNode != null ? instance.Map.GetValueOrDefault(sourceNode) : null;
@@ -586,6 +594,19 @@ internal static class SceneStructure
     private static bool IsSingleModel(FileStructure st) =>
         st.Count == 1 && (st.IsFbx || (st.InstanceClones?.Values.FirstOrDefault() is { } inst && IsSingleModel(inst.Sub)));
 
+    // The node and the class of a light that only a nested prefab lists, or null.
+    private static (string NodeId, string Type)? NestedLight(FileStructure st, string fileId)
+    {
+        foreach (var (instanceId, inst) in st.InstanceClones ?? [])
+        {
+            string id = NestedId(fileId, instanceId);
+            string? type = inst.Sub.AnchorTypes.GetValueOrDefault(id);
+            (string NodeId, string Type)? light = type is "108" or "114" ? (inst.Sub.AnchorToNode[id], type) : NestedLight(inst.Sub, id);
+            if (light != null) return (inst.Map[light.Value.NodeId], light.Value.Type);
+        }
+        return null;
+    }
+
     // The name of an instance: its own, or that of its prefab.
     private static string InstanceName(Ctx ctx, UnityYamlDoc doc)
     {
@@ -610,6 +631,7 @@ internal static class SceneStructure
             string? type = sub.AnchorTypes.GetValueOrDefault(id);
             if (type == "1") node.Active = false;
             else if (type is "23" or "33") RemoveMesh(node);
+            else if (type == "108") node.Light = null;
         }
     }
 
@@ -879,7 +901,9 @@ internal static class SceneStructure
                 LeaveOverrideOut($"Invalid override target {target}");
                 continue;
             }
-            string? nid = sub.AnchorToNode.GetValueOrDefault(target);
+            (string NodeId, string Type)? light = sub.AnchorToNode.ContainsKey(target) ? null : NestedLight(sub, target);
+            string? nid = light?.NodeId ?? sub.AnchorToNode.GetValueOrDefault(target);
+            string? type = light?.Type ?? sub.AnchorTypes.GetValueOrDefault(target);
             SceneNode? node = nid != null ? st.TryGet(map.GetValueOrDefault(nid)) : null;
             if (node == null && IsComponentWithoutNode(sub, target)) continue;
             if (node == null)
@@ -932,7 +956,7 @@ internal static class SceneStructure
                 }
             }
             foreach (Modification m in groupMods)
-                ApplyModification(node, m.PropertyPath, m.Value);
+                ApplyModification(node, m.PropertyPath, m.Value, type);
         }
         ApplyRemovals(st, sub, map, mod, LeaveOverrideOut);
 
@@ -940,8 +964,37 @@ internal static class SceneStructure
         st.InstanceClones[doc.Anchor] = new InstanceClone { SourceGuid = srcGuid!, Sub = sub, Map = map, GroupClones = groupState.Clones, RootCloneId = rootCloneId };
     }
 
-    public static void ApplyModification(SceneNode node, string? prop, object? value)
+    private static void ApplyLightModification(LightInfo light, string? prop, object? value)
     {
+        switch (prop)
+        {
+            case "m_Enabled": light.Enabled = Truthy01(value); break;
+            case "m_Type": light.Type = LightType(value); break;
+            case "m_Intensity": light.Intensity = AsNum(value, light.Intensity); break;
+            case "m_Range": light.Range = AsNum(value, light.Range); break;
+            case "m_Color.r": light.Color[0] = AsNum(value, light.Color[0]); break;
+            case "m_Color.g": light.Color[1] = AsNum(value, light.Color[1]); break;
+            case "m_Color.b": light.Color[2] = AsNum(value, light.Color[2]); break;
+            case "m_Shadows.m_Type": light.Shadows = Truthy01(value); break;
+            default: break; // cookie, flare, culling mask, baking, ... have no counterpart
+        }
+    }
+
+    // `type` is the class of the component that the change names; null when no file lists it.
+    public static void ApplyModification(SceneNode node, string? prop, object? value, string? type)
+    {
+        if (type == "108")
+        {
+            // Null when a prefab in between removed the light.
+            if (node.Light != null) ApplyLightModification(node.Light, prop, value);
+            return;
+        }
+        if (type == "114")
+        {
+            double tier = AsNum(value, double.NaN);
+            if (prop == "m_AdditionalLightsShadowResolutionTier") node.UrpShadowTier = double.IsNaN(tier) ? null : tier;
+            return;
+        }
         switch (prop)
         {
             case "m_LocalPosition.x": node.Pos[0] = AsNum(value, node.Pos[0]); break;
