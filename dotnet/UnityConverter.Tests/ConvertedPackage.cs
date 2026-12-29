@@ -9,6 +9,7 @@ namespace GameEngine.UnityConverter.Tests;
 internal sealed class ConvertedPackage
 {
     public readonly List<string> Report; // `kind: detail`
+    public readonly List<string> Groups; // `effect: title: count` of each kind in the report
     public readonly Dictionary<string, string> Entities = []; // name -> the lines of the entity
     public readonly Dictionary<string, JsonElement> Materials = [];
 
@@ -24,6 +25,9 @@ internal sealed class ConvertedPackage
             Assert.True(code == 0, stderr.ToString());
             JsonElement record = JsonDocument.Parse(stdout.ToString().Trim().Split('\n')[^1]).RootElement.GetProperty("scenes")[0];
             Report = [.. record.GetProperty("dropped").EnumerateArray().Select(d => $"{d.GetProperty("kind").GetString()}: {d.GetProperty("detail").GetString()}")];
+            Groups = [.. record.GetProperty("dropped").EnumerateArray()
+                .GroupBy(d => $"{d.GetProperty("effect").GetString()}: {d.GetProperty("title").GetString()}")
+                .Select(group => $"{group.Key}: {group.Sum(d => d.GetProperty("count").GetInt32())}")];
             foreach (string block in File.ReadAllText(record.GetProperty("output").GetString()!).Split("[entity ")[1..])
                 Entities[Regex.Match(block, "Name\\.value = \"(.*)\"").Groups[1].Value] = block;
             string materials = Path.Combine(project, "assets", "Materials_Unity");

@@ -201,26 +201,66 @@ function warn(msg, verbose) {
 // are collected separately from generic warnings so the final report can print
 // an honest "what didn't carry over" summary UNCONDITIONALLY — silently dropping
 // authored intent is the converter's worst failure mode. `kind` groups the line
-// in the report; `detail` is the human-readable specifics.
+// in the report; `detail` is the human-readable specifics; `count` is how many
+// objects, assets or settings the line is about.
 const droppedSettings = [];
-function noteDropped(kind, detail, verbose) {
-    droppedSettings.push({ kind, detail });
+function noteDropped(kind, detail, verbose, count = 1) {
+    droppedSettings.push({ kind, detail, count });
     if (verbose) console.error(`DROP: ${kind}: ${detail}`);
+}
+
+// What each kind means for the scene (content that is missing, content that is changed, or a note), and the words that
+// a user reads for it. The report has the kinds in this order. Must match ReportKinds.cs.
+const kReportKinds = {
+    'terrain.leftOut': ['missing', 'Terrains'],
+    'prefab.leftOut': ['missing', 'Prefabs'],
+    'mesh.leftOut': ['missing', 'Meshes'],
+    'renderer.embeddedSource': ['missing', 'Meshes and materials stored in a scene or a prefab'],
+    'mesh.hidden': ['missing', 'Hidden meshes'],
+    'material.leftOut': ['missing', 'Materials'],
+    'texture.leftOut': ['missing', 'Textures'],
+    'volume.leftOut': ['missing', 'Volume profiles'],
+    'mesh.defaultMaterials': ['changed', 'Default materials'],
+    'material': ['changed', 'Material settings'],
+    'lodGroup.levelMaterial': ['changed', 'Materials of later levels of detail'],
+    'lodGroup.leftOut': ['changed', 'Level of detail groups'],
+    'prefab.override': ['changed', 'Changes of prefab instances'],
+    'prefab.reference': ['changed', 'References in prefab files'],
+    'volume grade': ['changed', 'Post-processing settings'],
+    'renderer.shadowCasting': ['changed', 'Two-sided shadows'],
+    'lodGroup.laterLevels': ['note', 'Meshes of later levels of detail'],
+};
+
+// The entries of the report, each line once: missing content first, then changed content, then notes.
+function reportEntries() {
+    const linesByKind = new Map(Object.keys(kReportKinds).map(kind => [kind, new Map()]));
+    for (const { kind, detail, count } of droppedSettings) {
+        if (!linesByKind.has(kind)) throw new Error(`kReportKinds has no line for the kind ${kind}`);
+        linesByKind.get(kind).set(detail, count);
+    }
+    return [...linesByKind].flatMap(([kind, lines]) => [...lines.keys()].sort().map(detail => {
+        const [effect, title] = kReportKinds[kind];
+        return { kind, effect, title, count: lines.get(detail), detail };
+    }));
 }
 
 // Parts of the source that the scene goes without, because they cannot be converted. One bad part never stops the
 // scene: it is left out, and the report names it by its path with the reason. Parts with one reason share a line.
-const leftOutParts = new Map(); // JSON [kind, reason] -> paths
-function noteLeftOut(kind, where, reason) {
+// Several objects can have one path, so an object is counted by its `id`, once for each reason.
+const leftOutParts = new Map(); // JSON [kind, reason] -> Map of the id of a part -> its path
+function noteLeftOut(kind, where, reason, id = where) {
     const key = JSON.stringify([kind, reason]);
-    if (!leftOutParts.has(key)) leftOutParts.set(key, new Set());
-    leftOutParts.get(key).add(where);
+    if (!leftOutParts.has(key)) leftOutParts.set(key, new Map());
+    leftOutParts.get(key).set(id, where);
 }
 function reportLeftOutParts(verbose) {
     const kNamedPaths = 5;
-    for (const [key, paths] of leftOutParts) {
-        const [kind, reason] = JSON.parse(key), named = [...paths].slice(0, kNamedPaths).join(', ');
-        noteDropped(kind, `${named}${paths.size > kNamedPaths ? ` and ${paths.size - kNamedPaths} more` : ''}: ${reason}`, verbose);
+    for (const [key, parts] of leftOutParts) {
+        const [kind, reason] = JSON.parse(key), partsByPath = new Map();
+        for (const where of parts.values()) partsByPath.set(where, (partsByPath.get(where) ?? 0) + 1);
+        const named = [...partsByPath].slice(0, kNamedPaths), more = named.reduce((rest, [, count]) => rest - count, parts.size);
+        const names = named.map(([where, count]) => count > 1 ? `${where} x ${count}` : where).join(', ');
+        noteDropped(kind, `${names}${more ? ` and ${more} more` : ''}: ${reason}`, verbose, parts.size);
     }
     leftOutParts.clear();
 }
@@ -251,13 +291,13 @@ function copyAsset(entry, dest) {
 
 // Converts an asset, or returns null and names `where` in the report. The reason is kept: the next object or scene
 // that uses the asset is named too, and nothing reads the asset again.
-function convertOrLeaveOut(ctx, asset, kind, where, convert) {
+function convertOrLeaveOut(ctx, asset, kind, where, convert, id = where) {
     const broken = ctx.brokenAssets ||= new Map();
     if (!broken.has(asset)) {
         try { return convert(); }
         catch (err) { broken.set(asset, reasonOf(err)); }
     }
-    noteLeftOut(kind, where, broken.get(asset));
+    noteLeftOut(kind, where, broken.get(asset), id);
     return null;
 }
 
@@ -1215,7 +1255,7 @@ function buildFileStructure(ctx, unityGuid, stack) {
         try {
             expandPrefabInstance(ctx, st, d, [...stack, unityGuid], strippedByInstance.get(d.anchor));
         } catch (err) {
-            noteLeftOut('prefab.leftOut', `${assetPath}: ${instanceName(ctx, d)}`, reasonOf(err));
+            noteLeftOut('prefab.leftOut', `${assetPath}: ${instanceName(ctx, d)}`, reasonOf(err), `${assetPath}/${d.anchor}`);
             for (const id of [...st.nodes.keys()].slice(nodeCount)) st.nodes.delete(id);
             st.lodGroups.length = groupCount;
         }
@@ -1612,16 +1652,16 @@ function applyRemovals(st, sub, map, groupClones, mod, instanceId, leaveOverride
 function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
     const mod = doc.data.m_Modification || {}, modifications = listOf(mod.m_Modifications);
     const srcGuid = doc.data.m_SourcePrefab && String(doc.data.m_SourcePrefab.guid || '').toLowerCase();
-    const where = `${ctx.pkg.get(st.sourceGuid).assetPath}: ${instanceName(ctx, doc)}`;
+    const { assetPath } = ctx.pkg.get(st.sourceGuid), where = `${assetPath}: ${instanceName(ctx, doc)}`, id = `${assetPath}/${doc.anchor}`;
     let sub = null;
-    if (!srcGuid) noteLeftOut('prefab.leftOut', where, 'the instance names no prefab');
-    else if (stack.includes(srcGuid)) noteLeftOut('prefab.leftOut', where, 'the prefab contains itself');
+    if (!srcGuid) noteLeftOut('prefab.leftOut', where, 'the instance names no prefab', id);
+    else if (stack.includes(srcGuid)) noteLeftOut('prefab.leftOut', where, 'the prefab contains itself', id);
     else sub = convertOrLeaveOut(ctx, srcGuid, 'prefab.leftOut', where, () => {
         if (!ctx.pkg.has(srcGuid)) throw new Error(`the package does not have the prefab ${srcGuid}`);
         const built = buildFileStructure(ctx, srcGuid, stack);
         if (!built?.rootIds.length) throw new Error(`no object in ${ctx.pkg.get(srcGuid).assetPath} can be converted`);
         return built;
-    });
+    }, id);
     if (!sub) { stats.unresolvedPrefabSources++; return; }
     lodSource.recordStructuralOperations(st, sub, doc);
     if (sub.rootIds.length !== 1) {
@@ -2125,19 +2165,20 @@ function emitScene(ctx, st, sceneName) {
     const reportProblems = (nid) => {
         const n = st.nodes.get(nid);
         if (!n.active) return;
-        for (const { kind, reason } of n.problems) noteLeftOut(kind, objectPath(st, nid), reason);
-        if (n.terrainEnabled) noteLeftOut('terrain.leftOut', objectPath(st, nid), 'a terrain is not converted, so its ground is missing, with the trees and details on it, if it has any');
+        const leaveOut = (kind, reason) => noteLeftOut(kind, objectPath(st, nid), reason, nid);
+        for (const { kind, reason } of n.problems) leaveOut(kind, reason);
+        if (n.terrainEnabled) leaveOut('terrain.leftOut', 'a terrain is not converted, so its ground is missing, with the trees and details on it, if it has any');
+        const stored = lodSource.unsupportedBindings(n);
+        if (stored.length) leaveOut('renderer.embeddedSource', `${stored.join(', ')}; renderer omitted`);
         n.children.forEach(reportProblems);
     };
     st.rootIds.forEach(reportProblems);
-    for (const node of st.nodes.values()) for (const reason of lodSource.unsupportedBindings(node))
-        noteDropped('renderer.embeddedSource', `${node.name}: ${reason}; renderer omitted`, ctx.verbose);
     const hasMesh = (n) => !lodSource.unsupportedBindings(n).length && ((n.meshRef?.guid && !n.skinned && !n.nonStaticFbx) || n.meshPrimitive);
     // The asset of an object's mesh and the name of the mesh in it. Null when one is missing, and the report names the object.
     const meshOf = (n) => {
         const { guid, fileID } = n.meshRef, where = objectPath(st, n.id);
-        const ref = meshAssetOrLeaveOut(ctx, n.meshRef, where);
-        const name = ref && (ref.meshName ?? convertOrLeaveOut(ctx, `${guid}/${fileID}/${n.meshName}`, 'mesh.leftOut', where, () => modelMeshName(ctx, n.meshRef, n.meshName)));
+        const ref = meshAssetOrLeaveOut(ctx, n.meshRef, where, n.id);
+        const name = ref && (ref.meshName ?? convertOrLeaveOut(ctx, `${guid}/${fileID}/${n.meshName}`, 'mesh.leftOut', where, () => modelMeshName(ctx, n.meshRef, n.meshName), n.id));
         return ref && name !== null ? { ref, name } : null;
     };
     const isOn = (n) => n.active && (!n.father || isOn(st.nodes.get(n.father)));
@@ -2145,11 +2186,11 @@ function emitScene(ctx, st, sceneName) {
     const isShown = (n) => n.rendererEnabled && isOn(n)
         && !!(n.meshPrimitive || meshOf(n) || (!ctx.modelSeedDir && ctx.pkg.has(n.meshRef.guid)));
     const { later: laterLevels, unlikeFirst, biases } = lodSource.meshesOfLaterLevels(st, hasMesh, isShown);
-    if (laterLevels.size) noteDropped('lodGroup.laterLevels', `${laterLevels.size} mesh object(s) of later levels left out: a mesh of the engine has its own levels`, ctx.verbose);
+    if (laterLevels.size) noteDropped('lodGroup.laterLevels', `${laterLevels.size} mesh object(s) of later levels left out: a mesh of the engine has its own levels`, ctx.verbose, laterLevels.size);
     const isMeshNode = (n) => hasMesh(n) && !laterLevels.has(n);
     for (const n of st.nodes.values())
         if (unlikeFirst.has(n) || (lodSource.hasOtherMaterial(Object.values(n.laterLevelMaterials), [n]) && isMeshNode(n) && isShown(n)))
-            noteLeftOut('lodGroup.levelMaterial', objectPath(st, n.id), 'A later level has a material of its own, and the engine draws it with the material of the first level');
+            noteLeftOut('lodGroup.levelMaterial', objectPath(st, n.id), 'A later level has a material of its own, and the engine draws it with the material of the first level', n.id);
     const keep = (nid) => {
         if (keepCache.has(nid)) return keepCache.get(nid);
         const n = st.nodes.get(nid);
@@ -2418,20 +2459,21 @@ function emitScene(ctx, st, sceneName) {
     const emitMaterialRef = (n, slot) => {
         const ug = remapPropWaterSubmesh(n, materialGuidAt(n, slot));
         if (!ug || ug === n.meshRef?.guid) return false; // the mesh has the materials of its own model
-        const m = convertOrLeaveOut(ctx, ug, 'material.leftOut', ctx.pkg.get(ug)?.assetPath ?? objectPath(st, n.id), () => resolveMaterial(ctx, ug));
+        const file = ctx.pkg.get(ug)?.assetPath;
+        const m = convertOrLeaveOut(ctx, ug, 'material.leftOut', file ?? objectPath(st, n.id), () => resolveMaterial(ctx, ug), file ?? n.id);
         if (m) {
             out.push(`MeshRenderer.material = [path="${m.path}" guid="${m.guid}"]`);
             emitted.materialsBound++;
         }
         const hidden = ctx.matHide.has(ug);
         if (hidden) emitted.hiddenSkyFx++;
-        if (ctx.matHide.get(ug)) noteLeftOut('mesh.hidden', objectPath(st, n.id), ctx.matHide.get(ug));
+        if (ctx.matHide.get(ug)) noteLeftOut('mesh.hidden', objectPath(st, n.id), ctx.matHide.get(ug), n.id);
         return hidden;
     };
 
     for (const r of st.rootIds) emitNode(r, null);
     if (twoSidedCasters.size)
-        noteDropped('renderer.shadowCasting', `two-sided on ${twoSidedCasters.size} mesh(es), written as On: a side that the material culls casts no shadow`, ctx.verbose);
+        noteDropped('renderer.shadowCasting', `two-sided on ${twoSidedCasters.size} mesh(es), written as On: a side that the material culls casts no shadow`, ctx.verbose, twoSidedCasters.size);
 
     // Ambient/sky: this engine has NO flat ambient — all ambient light is
     // sky-derived IBL irradiance, and the sky only exists via a SkyEnvironment
@@ -2883,7 +2925,7 @@ function objectPath(st, nid) {
     return names.join('/');
 }
 
-function meshAssetOrLeaveOut(ctx, source, where) {
+function meshAssetOrLeaveOut(ctx, source, where, id) {
     const entry = ctx.pkg.get(source.guid);
     return convertOrLeaveOut(ctx, `${source.guid}/${source.fileID}`, 'mesh.leftOut', where, () => {
         let ref = null;
@@ -2893,7 +2935,7 @@ function meshAssetOrLeaveOut(ctx, source, where) {
         if (!ref && !entry) throw new Error(`the package does not have the mesh asset ${source.guid}`);
         if (!ref && ctx.modelSeedDir) throw new Error(`${entry.assetPath}: the path of the model is not valid`);
         return ref;
-    });
+    }, id);
 }
 
 // The import of the engine puts the levels "<name>_LOD<n>" of a mesh into one mesh "<name>". Where it leaves them apart,
@@ -4343,15 +4385,7 @@ function convertOneScene(ctx, args, sceneGuid, multiScene) {
         console.error(`(${warnings.length} warnings; rerun with --verbose)`);
 
     // Per-scene record for the --json summary: converted counts plus the
-    // honest-drop entries (deduplicated, same as the human report).
-    const droppedByKind = new Map();
-    for (const d of droppedSettings) {
-        if (!droppedByKind.has(d.kind)) droppedByKind.set(d.kind, new Set());
-        droppedByKind.get(d.kind).add(d.detail);
-    }
-    const dropped = [];
-    for (const [kind, details] of droppedByKind)
-        for (const detail of [...details].sort()) dropped.push({ kind, detail });
+    // honest-drop entries of the human report.
     return {
         scene: sceneName,
         path: scenePath,
@@ -4367,7 +4401,7 @@ function convertOneScene(ctx, args, sceneGuid, multiScene) {
         lights: emitted.lights,
         warnings: warnings.length,
         lodGroups: lodSource.summarize(st),
-        dropped,
+        dropped: reportEntries(),
     };
 }
 
@@ -4445,14 +4479,7 @@ function printHumanReport(ctx, st, emitted, outFile, sceneNameTag) {
     // were dropped — grouped by kind, de-duplicated, so a run is self-documenting.
     if (droppedSettings.length) {
         console.log('--- recognized settings dropped (no engine mapping) ---');
-        const byKind = new Map();
-        for (const d of droppedSettings) {
-            if (!byKind.has(d.kind)) byKind.set(d.kind, new Set());
-            byKind.get(d.kind).add(d.detail);
-        }
-        for (const [kind, details] of byKind)
-            for (const detail of [...details].sort())
-                console.log(`  [${kind}] ${detail}`);
+        for (const { kind, detail } of reportEntries()) console.log(`  [${kind}] ${detail}`);
     } else {
         console.log('recognized settings dropped: none');
     }

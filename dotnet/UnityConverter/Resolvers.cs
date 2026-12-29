@@ -38,7 +38,7 @@ internal static class Resolvers
         return result;
     }
 
-    public static AssetRef? MeshAssetOrLeaveOut(Ctx ctx, UnityObjectReference source, string where)
+    public static AssetRef? MeshAssetOrLeaveOut(Ctx ctx, UnityObjectReference source, string where, string id)
     {
         PkgEntry? entry = ctx.PkgGet(source.Guid);
         return LeftOutParts.ConvertOrLeaveOut(ctx, $"{source.Guid}/{source.FileId}", "mesh.leftOut", where, () =>
@@ -54,7 +54,7 @@ internal static class Resolvers
             if (result == null && ctx.ModelSeedDir != null)
                 throw new InvalidDataException($"{entry!.AssetPath}: the path of the model is not valid");
             return result;
-        });
+        }, id);
     }
 
     // The import of the engine puts the levels "<name>_LOD<n>" of a mesh into one mesh "<name>". Where it leaves them

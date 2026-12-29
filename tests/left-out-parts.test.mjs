@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { convertPackage } from './fixtures/convert-package.mjs';
 
-const { status, stderr, report, entities } = convertPackage('left-out-parts', 'LeftOutParts.unity');
+const { status, stderr, report, entries, entities } = convertPackage('left-out-parts', 'LeftOutParts.unity');
 
 test('the scene converts to its end, with every part that is fine', () => {
     assert.equal(status, 0, stderr);
@@ -20,14 +20,10 @@ test('the scene converts to its end, with every part that is fine', () => {
 
 test('the report names each part that is left out, with its path and the reason', () => {
     assert.deepEqual(report, [
-        'prefab.reference: Assets/Scenes/LeftOutParts.unity: Duplicate Unity document identity 1000',
-        'prefab.reference: Assets/Scenes/LeftOutParts.unity: Duplicate Unity document identity 1001',
-        'prefab.reference: Assets/Scenes/LeftOutParts.unity: The object CircleA is above itself, so it has no parent now',
-        'volume.leftOut: Look: the package does not have the volume profile a000000000000000000000000000000f',
+        'terrain.leftOut: Ground, LandA, LandB: a terrain is not converted, so its ground is missing, with the trees and details on it, if it has any',
         'prefab.leftOut: Assets/Prefabs/Loop.prefab: Inner: the prefab contains itself',
         'prefab.leftOut: Assets/Scenes/LeftOutParts.unity: Canvas: no object in Assets/Prefabs/Canvas.prefab can be converted',
         'prefab.leftOut: Assets/Scenes/LeftOutParts.unity: Lost: the package does not have the prefab a0000000000000000000000000000006',
-        'lodGroup.leftOut: Group: Unresolved LODGroup renderer a0000000000000000000000000000001/9999',
         'mesh.leftOut: Group/Broken1, Group/Broken2, Group/Broken3, Group/Broken4, Group/Broken5 and 1 more: Assets/Meshes/Broken.asset: Unsupported Unity Mesh version',
         'mesh.leftOut: Group/Pillar: Unsupported builtin MeshFilter reference: Cylinder',
         'mesh.leftOut: NoData: Assets/Models/SM_NoData.fbx: the package has no data for it',
@@ -37,13 +33,48 @@ test('the report names each part that is left out, with its path and the reason'
         'material.leftOut: Assets/Materials/Rubbish.mat: it holds no material',
         'material.leftOut: BadMaterial: slot 0: Invalid source reference not-a-guid/2100000',
         'material.leftOut: LostMaterial: the package does not have the material a000000000000000000000000000000d',
-        'terrain.leftOut: Ground, LandA, LandB: a terrain is not converted, so its ground is missing, with the trees and details on it, if it has any',
+        'texture.leftOut: a000000000000000000000000000000e: the package does not have it',
+        'volume.leftOut: Look: the package does not have the volume profile a000000000000000000000000000000f',
+        'lodGroup.leftOut: Group: Unresolved LODGroup renderer a0000000000000000000000000000001/9999',
         'prefab.override: PropWithBadOverrides: Invalid material array size 99999 (Assets/Prefabs/Prop.prefab)',
         'prefab.override: PropWithBadOverrides: No object has the id 777, so the change is left out; most likely an earlier version of the file had the object (Assets/Prefabs/Prop.prefab)',
         'prefab.override: PropWithBadOverrides: Unresolved LODGroup override 777 (Assets/Prefabs/Prop.prefab)',
         'prefab.override: PropWithRemovals: No object has the id 888, so the change is left out; most likely an earlier version of the file had the object (Assets/Prefabs/Prop.prefab)',
-        'texture.leftOut: a000000000000000000000000000000e: the package does not have it',
+        'prefab.reference: Assets/Scenes/LeftOutParts.unity: Duplicate Unity document identity 1000',
+        'prefab.reference: Assets/Scenes/LeftOutParts.unity: Duplicate Unity document identity 1001',
+        'prefab.reference: Assets/Scenes/LeftOutParts.unity: The object CircleA is above itself, so it has no parent now',
     ]);
+});
+
+test('an entry says what it means for the scene, in words for a user, and how many parts it is about', () => {
+    const groups = new Map();
+    for (const { effect, title, count } of entries) groups.set(`${effect}: ${title}`, (groups.get(`${effect}: ${title}`) ?? 0) + count);
+    assert.deepEqual([...groups], [['missing: Terrains', 3], ['missing: Prefabs', 3], ['missing: Meshes', 10], ['missing: Materials', 4],
+        ['missing: Textures', 1], ['missing: Volume profiles', 1], ['changed: Level of detail groups', 1], ['changed: Changes of prefab instances', 4],
+        ['changed: References in prefab files', 3]]);
+});
+
+test('objects that share a name, a path and a reason count as the number of them', () => {
+    const { entries: twins } = convertPackage('left-out-parts', 'SameNames.unity'), stored = 'a00000000000000000000000000000f1';
+    assert.deepEqual(twins.map(({ title, count, detail }) => [title, count, detail]), [
+        ['Prefabs', 2, 'Assets/Scenes/SameNames.unity: prefab a0000000000000000000000000000006 x 2: the package does not have the prefab a0000000000000000000000000000006'],
+        ['Meshes', 8, 'Wall x 2, Door, Gate, Roof, Stair and 2 more: the package does not have the mesh asset a0000000000000000000000000000007'],
+        ['Meshes and materials stored in a scene or a prefab', 2, `Chest x 2: embedded Mesh ${stored}/4300001 v11, embedded Material ${stored}/2100001 slot 0; renderer omitted`],
+        ['Meshes and materials stored in a scene or a prefab', 1, `Lamp: embedded Material ${stored}/2100001 slot 0; renderer omitted`],
+    ]);
+});
+
+test('both ports have the same kinds, and each kind that they report is one of them', () => {
+    const read = file => fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+    const kinds = [...read('src/convert.js').matchAll(/^    '([^']+)': \['(missing|changed|note)', '([^']+)'\],$/gm)].map(m => m.slice(1));
+    assert.deepEqual([...read('dotnet/UnityConverter/ReportKinds.cs').matchAll(/^        \("([^"]+)", "([^"]+)", "([^"]+)"\),$/gm)].map(m => m.slice(1)), kinds);
+    const folder = 'dotnet/UnityConverter/', csharp = fs.readdirSync(new URL(`../${folder}`, import.meta.url))
+        .filter(file => file.endsWith('.cs') && file !== 'ShaderGraphCli.cs').map(file => read(folder + file));
+    const used = [read('src/convert.js'), ...csharp].flatMap(text => [
+        ...text.matchAll(/(?:note(?:Dropped|LeftOut)|NoteDropped|LeftOutParts\.Note|Problems\.Add\(|[ .][lL]eaveOut)\(["']([^"']+)["']/g),
+        ...text.matchAll(/onvertOrLeaveOut\(ctx,[^;]*?["']([\w.]+)["']/g),
+        ...text.matchAll(/kind: '([^']+)', reason/g)].map(m => m[1]));
+    assert.deepEqual([...new Set(used)].sort(), kinds.map(k => k[0]).sort());
 });
 
 test('a material without its texture is converted, and Unity\'s own material and that of the model are not named', () => {

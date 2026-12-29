@@ -329,22 +329,23 @@ internal static class Emitter
         {
             SceneNode n = st.Get(nid);
             if (!n.Active) return;
-            foreach ((string kind, string reason) in n.Problems) LeftOutParts.Note(kind, st.ObjectPath(nid), reason);
-            if (n.TerrainEnabled == true) LeftOutParts.Note("terrain.leftOut", st.ObjectPath(nid), "a terrain is not converted, so its ground is missing, with the trees and details on it, if it has any");
+            void LeaveOut(string kind, string reason) => LeftOutParts.Note(kind, st.ObjectPath(nid), reason, nid);
+            foreach ((string kind, string reason) in n.Problems) LeaveOut(kind, reason);
+            if (n.TerrainEnabled == true) LeaveOut("terrain.leftOut", "a terrain is not converted, so its ground is missing, with the trees and details on it, if it has any");
+            var stored = LodSource.UnsupportedBindings(n);
+            if (stored.Count > 0) LeaveOut("renderer.embeddedSource", $"{string.Join(", ", stored)}; renderer omitted");
             foreach (string c in n.Children) ReportProblems(c);
         }
         foreach (string r in st.RootIds) ReportProblems(r);
-        foreach (SceneNode node in st.Nodes()) foreach (string reason in LodSource.UnsupportedBindings(node))
-            G.NoteDropped("renderer.embeddedSource", $"{node.Name}: {reason}; renderer omitted", ctx.Verbose);
         bool HasMesh(SceneNode n) => LodSource.UnsupportedBindings(n).Count == 0 && ((n.MeshRef != null && !n.Skinned && !n.NonStaticFbx) || n.MeshPrimitive != null);
         // The asset of an object's mesh and the name of the mesh in it. Null when one is missing, and the report names the object.
         (AssetRef Ref, string Name)? MeshOf(SceneNode n)
         {
             UnityObjectReference source = n.MeshRef!;
             string where = st.ObjectPath(n.Id);
-            AssetRef? asset = Resolvers.MeshAssetOrLeaveOut(ctx, source, where);
+            AssetRef? asset = Resolvers.MeshAssetOrLeaveOut(ctx, source, where, n.Id);
             string? name = asset == null ? null : asset.MeshName ?? LeftOutParts.ConvertOrLeaveOut(ctx,
-                $"{source.Guid}/{source.FileId}/{n.MeshName}", "mesh.leftOut", where, () => Resolvers.ModelMeshName(ctx, source, n.MeshName ?? ""));
+                $"{source.Guid}/{source.FileId}/{n.MeshName}", "mesh.leftOut", where, () => Resolvers.ModelMeshName(ctx, source, n.MeshName ?? ""), n.Id);
             return name == null ? null : (asset!, name);
         }
         bool IsOn(SceneNode n) => n.Active && (n.Father == null || IsOn(st.Get(n.Father)));
@@ -352,13 +353,13 @@ internal static class Emitter
         bool IsShown(SceneNode n) => n.RendererEnabled && IsOn(n)
             && (n.MeshPrimitive != null || MeshOf(n) != null || (ctx.ModelSeedDir == null && ctx.PkgGet(n.MeshRef!.Guid) != null));
         var (laterLevels, unlikeFirst, biases) = LodSource.MeshesOfLaterLevels(st, HasMesh, IsShown);
-        if (laterLevels.Count > 0) G.NoteDropped("lodGroup.laterLevels", $"{laterLevels.Count} mesh object(s) of later levels left out: a mesh of the engine has its own levels", ctx.Verbose);
+        if (laterLevels.Count > 0) G.NoteDropped("lodGroup.laterLevels", $"{laterLevels.Count} mesh object(s) of later levels left out: a mesh of the engine has its own levels", ctx.Verbose, laterLevels.Count);
         bool IsMeshNode(SceneNode n) => HasMesh(n) && !laterLevels.Contains(n);
         foreach (string nid in st.NodeOrder)
         {
             SceneNode n = st.Get(nid);
             if (unlikeFirst.Contains(n) || (LodSource.HasOtherMaterial(n.LaterLevelMaterials.Values, [n]) && IsMeshNode(n) && IsShown(n)))
-                LeftOutParts.Note("lodGroup.levelMaterial", st.ObjectPath(nid), "A later level has a material of its own, and the engine draws it with the material of the first level");
+                LeftOutParts.Note("lodGroup.levelMaterial", st.ObjectPath(nid), "A later level has a material of its own, and the engine draws it with the material of the first level", nid);
         }
 
         void CountSubtreeSkips(string nid)
@@ -435,8 +436,9 @@ internal static class Emitter
         {
             string? ug = Materials.RemapPropWaterSubmesh(n, n.GetMatGuid(slot));
             if (ug == null || ug == n.MeshRef?.Guid) return false; // the mesh has the materials of its own model
-            AssetRef? m = LeftOutParts.ConvertOrLeaveOut(ctx, ug, "material.leftOut", ctx.PkgGet(ug)?.AssetPath ?? st.ObjectPath(n.Id),
-                () => Materials.ResolveMaterial(ctx, ug));
+            string? file = ctx.PkgGet(ug)?.AssetPath;
+            AssetRef? m = LeftOutParts.ConvertOrLeaveOut(ctx, ug, "material.leftOut", file ?? st.ObjectPath(n.Id),
+                () => Materials.ResolveMaterial(ctx, ug), file ?? n.Id);
             if (m != null)
             {
                 output.Add($"MeshRenderer.material = [path=\"{m.Path}\" guid=\"{m.Guid}\"]");
@@ -444,7 +446,7 @@ internal static class Emitter
             }
             bool hidden = ctx.MatHide.TryGetValue(ug, out string? reason);
             if (hidden) emitted.HiddenSkyFx++;
-            if (reason != null) LeftOutParts.Note("mesh.hidden", st.ObjectPath(n.Id), reason);
+            if (reason != null) LeftOutParts.Note("mesh.hidden", st.ObjectPath(n.Id), reason, n.Id);
             return hidden;
         }
 
@@ -611,7 +613,7 @@ internal static class Emitter
 
         foreach (string r in st.RootIds) EmitNode(r, null);
         if (twoSidedCasters.Count > 0)
-            G.NoteDropped("renderer.shadowCasting", $"two-sided on {twoSidedCasters.Count} mesh(es), written as On: a side that the material culls casts no shadow", ctx.Verbose);
+            G.NoteDropped("renderer.shadowCasting", $"two-sided on {twoSidedCasters.Count} mesh(es), written as On: a side that the material culls casts no shadow", ctx.Verbose, twoSidedCasters.Count);
 
         if (emitted.SunEntityId != null)
         {
