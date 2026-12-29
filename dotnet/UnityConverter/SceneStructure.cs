@@ -541,11 +541,11 @@ internal static class SceneStructure
     private static readonly Dictionary<string, string> kModelClasses = new()
     {
         ["1"] = "GameObject", ["4"] = "Transform", ["23"] = "MeshRenderer", ["33"] = "MeshFilter", ["137"] = "SkinnedMeshRenderer",
-        ["64"] = "MeshCollider", ["95"] = "Animator", ["111"] = "Animation", ["205"] = "LODGroup",
+        ["20"] = "Camera", ["64"] = "MeshCollider", ["95"] = "Animator", ["108"] = "Light", ["111"] = "Animation", ["205"] = "LODGroup",
     };
     private static bool IsModelRenderer(string type) => type is "23" or "33" or "137";
-    // Components that have no node here. The last three are at the root of a model.
-    private static bool IsOtherModelComponent(string type) => type is "64" or "95" or "111" or "205";
+    // Components that have no node here.
+    private static readonly string[] kOtherModelClasses = ["20", "64", "95", "108", "111", "205"];
 
     // The id of an object of a model of the newer kind (fileIdsGeneration 2), or of a component of it. `objectPath` has a
     // slash before each name, and is empty for the root.
@@ -619,12 +619,13 @@ internal static class SceneStructure
             if (kModelClasses.ContainsKey(type)) IndexObject(id, type, name, named.Count == 1 ? named[0] : null);
         }
         if (paths == null) return;
-        foreach (string type in new[] { "95", "111", "205" }) IndexObject(ModelObjectId(type, ""), type, st.Get(rootId).Name, null);
+        // The file does not say which other components an object has, so each one can have all of them.
+        foreach (string type in kOtherModelClasses) IndexObject(ModelObjectId(type, ""), type, st.Get(rootId).Name, null);
         foreach (FbxScanner.ModelObject o in objects!)
         {
             if (!paths.TryGetValue(o.Id, out string? objectPath)) continue;
             ModelPart? part = parts.Find(p => p.Id == o.Id);
-            string[] types = [.. objectPath.Length > 0 ? new[] { "1", "4" } : [], .. o.HasMesh ? new[] { "23", "33", "137", "64" } : []];
+            string[] types = [.. objectPath.Length > 0 ? ["1", "4", .. kOtherModelClasses] : Array.Empty<string>(), .. o.HasMesh ? new[] { "23", "33", "137" } : []];
             foreach (string type in types) IndexObject(ModelObjectId(type, objectPath), type, o.Name, part);
         }
 
@@ -697,8 +698,8 @@ internal static class SceneStructure
         return default;
     }
 
-    // True when the id of each object of a file is known. A target that is not one of them is an object that the file had
-    // in an earlier version, and its change does nothing in the source either.
+    // True when the id of each object of a file is known. A target that is not one of them is most likely an object that
+    // the file had in an earlier version; the source keeps such a change and does nothing with it.
     private static bool HasAllIds(FileStructure st) => st.HasAllIds ??= st.Documents.Values.Where(doc => doc.ClassId == "1001")
         .All(doc => st.InstanceClones?.GetValueOrDefault(doc.Anchor) is { HasOtherIds: false } inst && HasAllIds(inst.Sub)); // no clone for a prefab that is left out
 
@@ -714,7 +715,7 @@ internal static class SceneStructure
     // caller may take it for the root.
     private static bool IsComponentWithoutNode(FileStructure st, string fileId)
     {
-        if (TargetOf(st, fileId).Object is { } found && IsOtherModelComponent(found.Type)) return true;
+        if (TargetOf(st, fileId).Object is { } found && kOtherModelClasses.Contains(found.Type)) return true;
         UnityYamlDoc? doc = FindDocument(st, fileId);
         // A RectTransform at the root of a prefab places the instance.
         if (doc?.ClassId == "224") return (doc.Data?.Map("m_Father")?.Str("fileID") ?? "0") != "0";
@@ -789,7 +790,7 @@ internal static class SceneStructure
     // Takes the objects and components that the instance removes out of its clone. A component without a node, such as a
     // collider, was never converted.
     private static void ApplyRemovals(FileStructure st, FileStructure sub, Dictionary<string, string> map, Dictionary<LodSourceGroup, LodSourceGroup> groupClones,
-        YamlMap mod, string instanceId, Action<string> leaveOverrideOut)
+        YamlMap mod, string instanceId, Action<string> leaveOverrideOut, Func<string, ModelObjectWithoutNode?, bool> isOutdated)
     {
         List<string> ListOf(string key) => (mod.List(key) ?? []).OfType<YamlMap>().Select(r => r.Str("fileID") ?? "0").Where(id => id != "0").ToList();
         List<string> objects = ListOf("m_RemovedGameObjects");
@@ -799,7 +800,7 @@ internal static class SceneStructure
             if (kFileIdRe.IsMatch(id)) st.RemovedIds.Add(NestedId(id, instanceId));
             if (sub.AnchorToLodGroup.TryGetValue(id, out LodSourceGroup? group)) groupClones[group].Enabled = false;
             SceneNode? node = nodeId != null ? st.TryGet(map.GetValueOrDefault(nodeId)) : null;
-            if (node == null && !removed && objects.Contains(id)) leaveOverrideOut($"Unresolved removed object {modelObject?.Name ?? id}, so it is still there");
+            if (node == null && !removed && objects.Contains(id) && !isOutdated(id, modelObject)) leaveOverrideOut($"Unresolved removed object {modelObject?.Name ?? id}, so it is still there");
             if (node == null) continue;
             if (type == "1") node.Active = false;
             else if (type is "23" or "33") RemoveMesh(node);
@@ -932,12 +933,12 @@ internal static class SceneStructure
                 continue;
             }
             UnityYamlDoc? targetDoc = FindDocument(sub, m.Target);
-            // A mesh collider (64), a skinned renderer (137), and a particle renderer (199) are not converted.
-            if (targetDoc?.ClassId is "64" or "137" or "199") continue;
             (string? nodeId, string? type, bool removed, ModelObjectWithoutNode? modelObject) = TargetOf(sub, m.Target);
-            if (removed) continue;
+            // A mesh collider (64), a skinned renderer (137), and a particle renderer (199) are not converted.
+            if (removed || (targetDoc?.ClassId ?? type ?? modelObject?.Type) is "64" or "137" or "199") continue;
             SceneNode? node = nodeId != null && type == "33" ? st.TryGet(map.GetValueOrDefault(nodeId)) : null;
             if (node == null && modelObject == null && targetDoc == null && !HasAllIds(sub) && IsSingleModel(sub)) node = rootClone;
+            if (node == null && m.Target != null && IsOutdated(m.Target, modelObject)) continue;
             if (node == null)
             {
                 LeaveOverrideOut($"Unresolved MeshFilter override {m.Target ?? "no id"}, so the mesh of the prefab stays");
@@ -1116,8 +1117,8 @@ internal static class SceneStructure
             foreach (Modification m in groupMods)
                 ApplyModification(node, m.PropertyPath, m.Value, type);
         }
-        ApplyRemovals(st, sub, map, groupState.Clones, mod, doc.Anchor, LeaveOverrideOut);
-        if (outdatedIds.Count > 0) LeaveOverrideOut($"No object has the id {string.Join(" or ", outdatedIds)}, so the change does nothing, as in the source");
+        ApplyRemovals(st, sub, map, groupState.Clones, mod, doc.Anchor, LeaveOverrideOut, IsOutdated);
+        if (outdatedIds.Count > 0) LeaveOverrideOut($"No object has the id {string.Join(" or ", outdatedIds)}, so the change is left out; most likely an earlier version of the file had the object");
 
         st.InstanceClones ??= [];
         st.InstanceClones[doc.Anchor] = new InstanceClone { SourceGuid = srcGuid!, Sub = sub, Map = map, GroupClones = groupState.Clones, RootCloneId = rootCloneId };

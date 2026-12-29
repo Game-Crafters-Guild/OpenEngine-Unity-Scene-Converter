@@ -913,7 +913,7 @@ function parseFbxBinary(buf) {
                 case 'L': props.push(buf.readBigInt64LE(q)); q += 8; break;
                 case 'S': case 'R': {
                     const n = buf.readUInt32LE(q); q += 4;
-                    props.push(t === 'S' ? buf.toString('latin1', q, q + n) : null);
+                    props.push(t === 'S' ? buf.toString('utf8', q, q + n) : null);
                     q += n; break;
                 }
                 case 'f': case 'd': case 'l': case 'i': case 'b': {
@@ -1368,8 +1368,8 @@ const TRS_PROPS = new Set([
 const OBJECT_PROPS = new Set(['m_Name', 'm_IsActive', 'm_Enabled', 'm_CastShadows', 'm_ReceiveShadows']);
 
 const RENDERER_CLASSES = { 23: 'MeshRenderer', 33: 'MeshFilter', 137: 'SkinnedMeshRenderer' };
-// Components that have no node here. The last three are at the root of a model.
-const OTHER_MODEL_CLASSES = { 64: 'MeshCollider', 95: 'Animator', 111: 'Animation', 205: 'LODGroup' };
+// Components that have no node here.
+const OTHER_MODEL_CLASSES = { 20: 'Camera', 64: 'MeshCollider', 95: 'Animator', 108: 'Light', 111: 'Animation', 205: 'LODGroup' };
 const MODEL_CLASSES = { 1: 'GameObject', 4: 'Transform', ...RENDERER_CLASSES, ...OTHER_MODEL_CLASSES };
 // The id of an object of a model of the newer kind (fileIdsGeneration 2), or of a component of it. `objectPath` has a
 // slash before each name, and is empty for the root.
@@ -1435,10 +1435,12 @@ function indexModelIds(st, entry, objects, parts) {
         if (MODEL_CLASSES[type]) indexObject(id, type, name, other ? null : part);
     }
     if (!paths) return;
-    for (const type of ['95', '111', '205']) indexObject(modelObjectId(type, ''), type, st.nodes.get(st.rootIds[0]).name);
+    // The file does not say which other components an object has, so each one can have all of them.
+    const others = Object.keys(OTHER_MODEL_CLASSES);
+    for (const type of others) indexObject(modelObjectId(type, ''), type, st.nodes.get(st.rootIds[0]).name);
     for (const { id, name, mesh } of objects) {
         if (!paths.has(id)) continue;
-        const types = [...(paths.get(id) ? ['1', '4'] : []), ...(mesh ? [...Object.keys(RENDERER_CLASSES), '64'] : [])];
+        const types = [...(paths.get(id) ? ['1', '4', ...others] : []), ...(mesh ? Object.keys(RENDERER_CLASSES) : [])];
         for (const type of types) indexObject(modelObjectId(type, paths.get(id)), type, name, parts.find(p => p.id === id));
     }
 }
@@ -1484,8 +1486,8 @@ function targetOf(st, fileID) {
     return {};
 }
 
-// True when the id of each object of a file is known. A target that is not one of them is an object that the file had in
-// an earlier version, and its change does nothing in the source either.
+// True when the id of each object of a file is known. A target that is not one of them is most likely an object that the
+// file had in an earlier version; the source keeps such a change and does nothing with it.
 function hasAllIds(st) {
     st.hasAllIds ??= [...st.documents.values()].filter(doc => doc.classId === '1001').every(doc => {
         const inst = st.instanceClones?.get(doc.anchor); // none for a prefab that is left out
@@ -1581,7 +1583,7 @@ function instanceName(ctx, doc) {
 
 // Takes the objects and components that the instance removes out of its clone. A component without a node, such as a
 // collider, was never converted.
-function applyRemovals(st, sub, map, groupClones, mod, instanceId, leaveOverrideOut) {
+function applyRemovals(st, sub, map, groupClones, mod, instanceId, leaveOverrideOut, isOutdated) {
     const idsOf = value => listOf(value).map(ref => ref?.fileID ?? '0').filter(id => id !== '0');
     const objects = idsOf(mod.m_RemovedGameObjects);
     for (const id of [...objects, ...idsOf(mod.m_RemovedComponents)]) {
@@ -1590,7 +1592,7 @@ function applyRemovals(st, sub, map, groupClones, mod, instanceId, leaveOverride
         const group = groupClones.get(sub.anchorToLodGroup.get(id));
         if (group) group.enabled = false;
         const node = st.nodes.get(map.get(nodeId));
-        if (!node && !removed && objects.includes(id)) leaveOverrideOut(`Unresolved removed object ${object?.name ?? id}, so it is still there`);
+        if (!node && !removed && objects.includes(id) && !isOutdated(id, object)) leaveOverrideOut(`Unresolved removed object ${object?.name ?? id}, so it is still there`);
         if (!node) continue;
         if (type === '1') node.active = false;
         else if (type === '23' || type === '33') removeMesh(node);
@@ -1666,11 +1668,11 @@ function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
             continue;
         }
         // A mesh collider (64), a skinned renderer (137), and a particle renderer (199) are not converted.
-        if (['64', '137', '199'].includes(findDocument(sub, target.fileID)?.classId)) continue;
         const { nodeId, type, removed, object } = targetOf(sub, target.fileID);
-        if (removed) continue;
+        if (removed || ['64', '137', '199'].includes(findDocument(sub, target.fileID)?.classId ?? type ?? object?.type)) continue;
         let node = nodeId && type === '33' ? st.nodes.get(map.get(nodeId)) : null;
         if (!node && !object && !hasAllIds(sub) && isSingleModel(sub) && !findDocument(sub, target.fileID)) node = rootClone;
+        if (!node && isOutdated(target.fileID, object)) continue;
         if (!node) {
             leaveOverrideOut(`Unresolved MeshFilter override ${lodSource.idText(target)}, so the mesh of the prefab stays`);
         } else if (!m.objectReference || m.objectReference.fileID === undefined) {
@@ -1838,8 +1840,8 @@ function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
         }
         for (const m of mods) applyModification(node, m.propertyPath, m.value, type);
     }
-    applyRemovals(st, sub, map, groupState.clones, mod, doc.anchor, leaveOverrideOut);
-    if (outdatedIds.size) leaveOverrideOut(`No object has the id ${[...outdatedIds].join(' or ')}, so the change does nothing, as in the source`);
+    applyRemovals(st, sub, map, groupState.clones, mod, doc.anchor, leaveOverrideOut, isOutdated);
+    if (outdatedIds.size) leaveOverrideOut(`No object has the id ${[...outdatedIds].join(' or ')}, so the change is left out; most likely an earlier version of the file had the object`);
 
     // Register for stripped-doc alias resolution (pass 4 of the container).
     if (!st.instanceClones) st.instanceClones = new Map();

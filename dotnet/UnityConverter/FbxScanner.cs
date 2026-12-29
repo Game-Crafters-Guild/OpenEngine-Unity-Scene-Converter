@@ -116,7 +116,7 @@ internal static class FbxScanner
                     {
                         uint n = BinaryPrimitives.ReadUInt32LittleEndian(buf.AsSpan((int)q, 4));
                         q += 4;
-                        props.Add(t == 'S' ? Encoding.Latin1.GetString(buf, (int)q, (int)n) : null);
+                        props.Add(t == 'S' ? Encoding.UTF8.GetString(buf, (int)q, (int)n) : null);
                         q += n;
                         break;
                     }

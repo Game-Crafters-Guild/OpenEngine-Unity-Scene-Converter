@@ -21,15 +21,15 @@ PrefabInstance:
       propertyPath: m_CastShadows
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 3580218404075087465, guid: 90000000000000000000000000000002, type: 3}
+    - target: {fileID: 5128199983770284799, guid: 90000000000000000000000000000002, type: 3}
       propertyPath: m_Name
       value: Door that is off
       objectReference: {fileID: 0}
-    - target: {fileID: 3580218404075087465, guid: 90000000000000000000000000000002, type: 3}
+    - target: {fileID: 5128199983770284799, guid: 90000000000000000000000000000002, type: 3}
       propertyPath: m_IsActive
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: -2615723273184231874, guid: 90000000000000000000000000000002, type: 3}
+    - target: {fileID: 7083812745766324360, guid: 90000000000000000000000000000002, type: 3}
       propertyPath: m_Enabled
       value: 0
       objectReference: {fileID: 0}
@@ -47,13 +47,29 @@ PrefabInstance:
       propertyPath: m_Name
       value: Moved wheel
       objectReference: {fileID: 0}
-    - target: {fileID: 2258364303350466056, guid: 90000000000000000000000000000002, type: 3}
+    - target: {fileID: 6793080306156318170, guid: 90000000000000000000000000000002, type: 3}
       propertyPath: m_LocalPosition.x
       value: 3
       objectReference: {fileID: 0}
     - target: {fileID: -8199005351108037487, guid: 90000000000000000000000000000002, type: 3}
       propertyPath: m_IsActive
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3337015455242974736, guid: 90000000000000000000000000000002, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -428729182060221593, guid: 90000000000000000000000000000002, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1598471284520997120, guid: 90000000000000000000000000000002, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7544022199205194462, guid: 90000000000000000000000000000002, type: 3}
+      propertyPath: m_Mesh
+      value: 
       objectReference: {fileID: 0}
   m_SourcePrefab: {fileID: 100100000, guid: 90000000000000000000000000000002, type: 3}
 --- !u!1001 &1200
@@ -77,6 +93,12 @@ PrefabInstance:
       propertyPath: m_CastShadows
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: -3037436221236286565, guid: 90000000000000000000000000000002, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: 0}
+    m_RemovedGameObjects:
+    - {fileID: -8755093868958725265, guid: 90000000000000000000000000000002, type: 3}
   m_SourcePrefab: {fileID: 100100000, guid: 90000000000000000000000000000002, type: 3}
 --- !u!1001 &1300
 PrefabInstance:
