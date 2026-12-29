@@ -2126,7 +2126,7 @@ function emitScene(ctx, st, sceneName) {
         const n = st.nodes.get(nid);
         if (!n.active) return;
         for (const { kind, reason } of n.problems) noteLeftOut(kind, objectPath(st, nid), reason);
-        if (n.terrainEnabled) noteLeftOut('terrain.leftOut', objectPath(st, nid), 'a terrain is not converted, so its ground, trees and details are missing');
+        if (n.terrainEnabled) noteLeftOut('terrain.leftOut', objectPath(st, nid), 'a terrain is not converted, so its ground is missing, with the trees and details on it, if it has any');
         n.children.forEach(reportProblems);
     };
     st.rootIds.forEach(reportProblems);

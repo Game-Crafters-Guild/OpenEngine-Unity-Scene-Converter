@@ -330,7 +330,7 @@ internal static class Emitter
             SceneNode n = st.Get(nid);
             if (!n.Active) return;
             foreach ((string kind, string reason) in n.Problems) LeftOutParts.Note(kind, st.ObjectPath(nid), reason);
-            if (n.TerrainEnabled == true) LeftOutParts.Note("terrain.leftOut", st.ObjectPath(nid), "a terrain is not converted, so its ground, trees and details are missing");
+            if (n.TerrainEnabled == true) LeftOutParts.Note("terrain.leftOut", st.ObjectPath(nid), "a terrain is not converted, so its ground is missing, with the trees and details on it, if it has any");
             foreach (string c in n.Children) ReportProblems(c);
         }
         foreach (string r in st.RootIds) ReportProblems(r);
