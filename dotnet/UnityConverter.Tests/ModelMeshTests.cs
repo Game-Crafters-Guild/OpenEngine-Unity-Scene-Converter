@@ -40,6 +40,26 @@ public class ModelMeshTests
         Assert.Contains("meshName = \"SM_Stump_LOD1\"", scene.Entities["Stump"]);
     }
 
+    [Fact]
+    public void AGroupWhoseFirstLevelIsNotShownGivesTheFirstLevelThatIs()
+    {
+        var scene = new ConvertedPackage("model-meshes", "ShownLevels.unity");
+        bool IsShown(string name) => scene.Entities.GetValueOrDefault(name) is { } text && text.Contains("MeshRenderer") && !text.Contains("enabled = false");
+        IEnumerable<string> ShownOf(string name) => new[] { $"Near {name}", $"Far {name}" }.Where(IsShown);
+
+        Assert.Equal(["Near as it is"], ShownOf("as it is"));
+        foreach (string name in new[] { "switched off", "disabled", "removed", "lost" }) Assert.Equal([$"Far {name}"], ShownOf(name));
+        Assert.Equal(["Near without group", "Far without group"], ShownOf("without group"));
+        Assert.Contains("Near with nothing on", scene.Entities.Keys);
+        Assert.Contains("Far with nothing on", scene.Entities.Keys);
+        Assert.Equal(["Shared", "Other"], new[] { "Shared", "Other" }.Where(IsShown));
+
+        // The far shape stays only as the parent of the object below it.
+        Assert.Equal(["Near shape", "Nest"], new[] { "Near shape", "Far shape", "Far shape [plane]", "Nest" }.Where(IsShown));
+        Assert.Contains("scale = (1, 1, 1)", scene.Entities["Far shape"]);
+        Assert.Contains("lodGroup.laterLevels: 2 mesh object(s) of later levels left out: a mesh of the engine has its own levels", scene.Report);
+    }
+
     [Theory]
     [InlineData("", 0xEF46DB3751D8E999)]
     [InlineData("a", 0xD24EC4F1A98C6E5B)]

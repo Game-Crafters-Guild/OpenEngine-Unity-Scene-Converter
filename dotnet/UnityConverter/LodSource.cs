@@ -186,19 +186,24 @@ internal static class LodSource
         return (clones, handled, problems);
     }
 
-    // The source shows one level of a group at a time, and a mesh of the engine has its own levels. So only the first
-    // level that has a mesh is converted. This gives the mesh objects of the other levels. A group that is off shows all
-    // of them, and so does one whose members a prefab instance changes, because these are not known.
-    public static HashSet<SceneNode> MeshesOfLaterLevels(FileStructure st, Func<SceneNode, bool> isMeshNode)
+    // The source shows one level of a group at a time, and a mesh of the engine has its own levels. So the scene gets the
+    // first level that shows a mesh, and this gives the mesh objects of the levels after it. An object that another group
+    // shows is not one of them. A group that is off shows all levels, and so does one whose members a prefab instance
+    // changes, because these are not known.
+    public static HashSet<SceneNode> MeshesOfLaterLevels(FileStructure st, Func<SceneNode, bool> isMeshNode, Func<SceneNode, bool> isShown)
     {
+        var shown = new HashSet<SceneNode>();
         var later = new HashSet<SceneNode>();
         foreach (LodSourceGroup group in st.LodGroups)
         {
             if (!group.Enabled || group.UnsupportedOverrides.Any(change => kMembersRe.IsMatch((string)change["propertyPath"]!))) continue;
             List<List<SceneNode>> levels = [.. group.Levels.Select(level => level.Renderers.Select(member => st.Get(member.NodeId)).Where(isMeshNode).ToList())];
-            List<SceneNode> converted = levels.Find(nodes => nodes.Count > 0) ?? [];
-            later.UnionWith(levels.SelectMany(nodes => nodes).Except(converted));
+            int first = levels.FindIndex(nodes => nodes.Any(isShown));
+            if (first < 0) continue;
+            shown.UnionWith(levels[first]);
+            later.UnionWith(levels.Skip(first + 1).SelectMany(nodes => nodes));
         }
+        later.ExceptWith(shown);
         return later;
     }
     private static readonly Regex kMembersRe = new(@"^(m_Enabled$|m_LODs\.Array\.(size$|data\[[0-9]+\]\.renderers))", RegexOptions.Compiled);

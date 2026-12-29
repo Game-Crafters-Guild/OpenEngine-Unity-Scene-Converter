@@ -4,13 +4,13 @@ The JavaScript library's `buildFileStructure` result now contains `lodGroups`. T
 
 These records describe Unity authoring. They do not create engine renderer-group LOD selection, normalize screen-relative thresholds into mesh distances, reverse raw FBX children, or convert impostors.
 
-The scene gets the renderers of one level: the first one that has a mesh the converter can place. The source shows one level at a time, and the import of the engine puts the levels `<name>_LOD<n>` of a model into one mesh that switches by itself. The converter leaves the renderers of the other levels out and counts them in its report. All levels are placed when the group is off, and when a prefab instance changes `m_Enabled`, the number of levels or their renderers, because the members are not known then.
+The scene gets the renderers of one level: the first one with an object that is on, has its renderer on, and has a mesh the converter can place. The source shows one level at a time, and the import of the engine puts the levels `<name>_LOD<n>` of a model into one mesh that switches by itself. The converter leaves the renderers of the later levels out and counts them in its report (`lodGroup.laterLevels`), except one that another group shows. All levels are placed when no level can be shown, when the group is off, when a prefab instance removes it, and when a prefab instance changes `m_Enabled`, the number of levels or their renderers, because the members are not known then.
 
 Each group retains:
 
 - `source`: the defining prefab GUID and component fileID; fileIDs remain strings, including values beyond JavaScript's exact integer range.
 - `ownerNodeId`: the resolved owner in the existing node map; `instancePath` distinguishes repeated nested prefab instances, from outermost to innermost.
-- `enabled`, `localReferencePoint`, `size`, `fadeMode`, `animateCrossFading` and `lastLodIsBillboard` from the source component.
+- `enabled` (false too when a prefab instance removes the group), `localReferencePoint`, `size`, `fadeMode`, `animateCrossFading` and `lastLodIsBillboard` from the source component.
 - Ordered `levels`, each with `screenRelativeHeight`, `fadeTransitionWidth`, and ordered `renderers`. Each member retains its scoped source reference as written in the defining file and the resolved node ID. Stripped references use the existing explicit or authenticated nested alias maps.
 - `unsupportedOverrides`: unapplied properties targeting this group. Original field values remain inspectable, but `effectiveSourceKnown` in the projected report is false when this list is nonempty, or when an instance in the file adds or removes objects.
 

@@ -123,10 +123,10 @@ function cloneGroups(st, sub, map, instanceId, modifications) {
     }
     const handled = new Set(), problems = [];
     for (const mod of modifications) {
-        const target = mod?.target;
+        const target = mod?.target, propertyPath = typeof mod?.propertyPath === 'string' ? mod.propertyPath : '';
         const group = target && sub.anchorToLodGroup.get(target.fileID);
         if (!group) {
-            if (mod?.propertyPath?.startsWith('m_LODs') || ['m_Size', 'm_FadeMode', 'm_AnimateCrossFading', 'm_LastLODIsBillboard'].includes(mod?.propertyPath) || mod?.propertyPath?.startsWith('m_LocalReferencePoint')) {
+            if (/^(m_LODs|m_LocalReferencePoint|(m_Size|m_FadeMode|m_AnimateCrossFading|m_LastLODIsBillboard)$)/.test(propertyPath)) {
                 problems.push(`Unresolved LODGroup override ${idText(target)}`);
                 handled.add(mod);
             }
@@ -140,7 +140,7 @@ function cloneGroups(st, sub, map, instanceId, modifications) {
         clones.get(group).unsupportedOverrides.push({
             instance: { guid: st.sourceGuid, fileID: instanceId },
             target: { guid: sub.sourceGuid, fileID: target.fileID },
-            propertyPath: String(mod.propertyPath || ''), value: mod.value ?? null,
+            propertyPath, value: mod.value ?? null,
             objectReference: mod.objectReference ? structuredClone(mod.objectReference) : null,
         });
         handled.add(mod);
@@ -148,19 +148,22 @@ function cloneGroups(st, sub, map, instanceId, modifications) {
     return { clones, handled, problems };
 }
 
-// The source shows one level of a group at a time, and a mesh of the engine has its own levels. So only the first level
-// that has a mesh is converted. This gives the mesh objects of the other levels. A group that is off shows all of them,
-// and so does one whose members a prefab instance changes, because these are not known.
+// The source shows one level of a group at a time, and a mesh of the engine has its own levels. So the scene gets the
+// first level that shows a mesh, and this gives the mesh objects of the levels after it. An object that another group
+// shows is not one of them. A group that is off shows all levels, and so does one whose members a prefab instance
+// changes, because these are not known.
 const kMembersRe = /^(m_Enabled$|m_LODs\.Array\.(size$|data\[\d+\]\.renderers))/;
-function meshesOfLaterLevels(st, isMeshNode) {
-    const later = new Set();
+function meshesOfLaterLevels(st, isMeshNode, isShown) {
+    const shown = new Set(), later = new Set();
     for (const group of st.lodGroups) {
         if (!group.enabled || group.unsupportedOverrides.some(change => kMembersRe.test(change.propertyPath))) continue;
         const levels = group.levels.map(level => level.renderers.map(member => st.nodes.get(member.nodeId)).filter(isMeshNode));
-        const converted = levels.find(nodes => nodes.length) ?? [];
-        for (const node of levels.flat()) if (!converted.includes(node)) later.add(node);
+        const first = levels.findIndex(nodes => nodes.some(isShown));
+        if (first < 0) continue;
+        for (const node of levels[first]) shown.add(node);
+        for (const node of levels.slice(first + 1).flat()) later.add(node);
     }
-    return later;
+    return new Set([...later].filter(node => !shown.has(node)));
 }
 
 function unsupportedBindings(node) {

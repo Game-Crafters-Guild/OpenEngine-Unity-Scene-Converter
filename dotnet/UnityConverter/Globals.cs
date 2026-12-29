@@ -14,7 +14,6 @@ internal sealed class ConversionStats
     public int SkippedParticles;
     public int SkippedBuiltinUnsupported;
     public int LodGroups;
-    public int LaterLevelMeshes;
     public int FbxSubPartNodes;
     public int ModTargetFallbacks;
     public int ModTargetConflicts;
@@ -39,7 +38,6 @@ internal sealed class ConversionStats
         SkippedParticles = 0;
         SkippedBuiltinUnsupported = 0;
         LodGroups = 0;
-        LaterLevelMeshes = 0;
         FbxSubPartNodes = 0;
         ModTargetFallbacks = 0;
         ModTargetConflicts = 0;

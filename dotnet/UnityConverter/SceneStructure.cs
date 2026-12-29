@@ -716,8 +716,8 @@ internal static class SceneStructure
 
     // Takes the objects and components that the instance removes out of its clone. A component without a node, such as a
     // collider, was never converted.
-    private static void ApplyRemovals(FileStructure st, FileStructure sub, Dictionary<string, string> map, YamlMap mod, string instanceId,
-        Action<string> leaveOverrideOut)
+    private static void ApplyRemovals(FileStructure st, FileStructure sub, Dictionary<string, string> map, Dictionary<LodSourceGroup, LodSourceGroup> groupClones,
+        YamlMap mod, string instanceId, Action<string> leaveOverrideOut)
     {
         List<string> ListOf(string key) => (mod.List(key) ?? []).OfType<YamlMap>().Select(r => r.Str("fileID") ?? "0").Where(id => id != "0").ToList();
         List<string> objects = ListOf("m_RemovedGameObjects");
@@ -725,6 +725,7 @@ internal static class SceneStructure
         {
             (string? nodeId, string? type, bool removed) = TargetOf(sub, id);
             if (kFileIdRe.IsMatch(id)) st.RemovedIds.Add(NestedId(id, instanceId));
+            if (sub.AnchorToLodGroup.TryGetValue(id, out LodSourceGroup? group)) groupClones[group].Enabled = false;
             SceneNode? node = nodeId != null ? st.TryGet(map.GetValueOrDefault(nodeId)) : null;
             if (node == null && !removed && objects.Contains(id)) leaveOverrideOut($"Unresolved removed object {id}, so it is still there");
             if (node == null) continue;
@@ -1028,7 +1029,7 @@ internal static class SceneStructure
             foreach (Modification m in groupMods)
                 ApplyModification(node, m.PropertyPath, m.Value, type);
         }
-        ApplyRemovals(st, sub, map, mod, doc.Anchor, LeaveOverrideOut);
+        ApplyRemovals(st, sub, map, groupState.Clones, mod, doc.Anchor, LeaveOverrideOut);
 
         st.InstanceClones ??= [];
         st.InstanceClones[doc.Anchor] = new InstanceClone { SourceGuid = srcGuid!, Sub = sub, Map = map, GroupClones = groupState.Clones, RootCloneId = rootCloneId };

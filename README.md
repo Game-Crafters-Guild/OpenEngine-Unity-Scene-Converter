@@ -489,7 +489,7 @@ All fixtures are synthetic; no licensed asset data is distributed.
   stripped doc (`dropped deep TRS/prop overrides`): the node keeps its
   prefab-default value. `m_IsActive=0` drops are reported separately since
   they would leave meshes visible that Unity hides.
-- LODGroups: only the first level that has a mesh is converted. The source shows one level at a time, and a mesh of the engine has levels of its own. A group that is off, or whose members a prefab instance changes, keeps all its levels. The ordered source records stay in the library structure and the JSON report; the distances and the fades are not converted. Embedded mesh/material members are reported and omitted, and unapplied group overrides are explicit. See [LOD source records](docs/LodSourceRecords.md).
+- LODGroups: only the first level that shows a mesh is converted: its object and its renderer are on, and the converter can place the mesh. The source shows one level at a time, and a mesh of the engine has levels of its own. The report has the number of mesh objects that are left out (`lodGroup.laterLevels`). A group that is off or removed, or whose members a prefab instance changes, keeps all its levels. The ordered source records stay in the library structure and the JSON report; the distances and the fades are not converted. Embedded mesh/material members are reported and omitted, and unapplied group overrides are explicit. See [LOD source records](docs/LodSourceRecords.md).
 - Counters for prefab-*internal* skipped content (e.g. lights inside a
   prefab) count once per unique prefab, not per instance.
 

@@ -181,7 +181,6 @@ const stats = {
     skippedParticles: 0,
     skippedBuiltinUnsupported: 0,
     lodGroups: 0,
-    laterLevelMeshes: 0,
     fbxSubPartNodes: 0,
     modTargetFallbacks: 0,
     modTargetConflicts: 0,
@@ -1519,12 +1518,14 @@ function instanceName(ctx, doc) {
 
 // Takes the objects and components that the instance removes out of its clone. A component without a node, such as a
 // collider, was never converted.
-function applyRemovals(st, sub, map, mod, instanceId, leaveOverrideOut) {
+function applyRemovals(st, sub, map, groupClones, mod, instanceId, leaveOverrideOut) {
     const idsOf = value => listOf(value).map(ref => ref?.fileID ?? '0').filter(id => id !== '0');
     const objects = idsOf(mod.m_RemovedGameObjects);
     for (const id of [...objects, ...idsOf(mod.m_RemovedComponents)]) {
         const { nodeId, type, removed } = targetOf(sub, id);
         if (isFileId(id)) st.removedIds.add(nestedId(id, instanceId));
+        const group = groupClones.get(sub.anchorToLodGroup.get(id));
+        if (group) group.enabled = false;
         const node = st.nodes.get(map.get(nodeId));
         if (!node && !removed && objects.includes(id)) leaveOverrideOut(`Unresolved removed object ${id}, so it is still there`);
         if (!node) continue;
@@ -1763,7 +1764,7 @@ function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
         }
         for (const m of mods) applyModification(node, m.propertyPath, m.value, type);
     }
-    applyRemovals(st, sub, map, mod, doc.anchor, leaveOverrideOut);
+    applyRemovals(st, sub, map, groupState.clones, mod, doc.anchor, leaveOverrideOut);
 
     // Register for stripped-doc alias resolution (pass 4 of the container).
     if (!st.instanceClones) st.instanceClones = new Map();
@@ -2045,8 +2046,19 @@ function emitScene(ctx, st, sceneName) {
     for (const node of st.nodes.values()) for (const reason of lodSource.unsupportedBindings(node))
         noteDropped('renderer.embeddedSource', `${node.name}: ${reason}; renderer omitted`, ctx.verbose);
     const hasMesh = (n) => !lodSource.unsupportedBindings(n).length && ((n.meshRef?.guid && !n.skinned && !n.nonStaticFbx) || n.meshPrimitive);
-    const laterLevels = lodSource.meshesOfLaterLevels(st, hasMesh);
-    stats.laterLevelMeshes += laterLevels.size;
+    // The asset of an object's mesh and the name of the mesh in it. Null when one is missing, and the report names the object.
+    const meshOf = (n) => {
+        const { guid, fileID } = n.meshRef, where = objectPath(st, n.id);
+        const ref = meshAssetOrLeaveOut(ctx, n.meshRef, where);
+        const name = ref && (ref.meshName ?? convertOrLeaveOut(ctx, `${guid}/${fileID}/${n.meshName}`, 'mesh.leftOut', where, () => modelMeshName(ctx, n.meshRef, n.meshName)));
+        return ref && name !== null ? { ref, name } : null;
+    };
+    const isOn = (n) => n.active && (!n.father || isOn(st.nodes.get(n.father)));
+    // Without a project folder no model is copied, so a model of the package is enough.
+    const isShown = (n) => n.rendererEnabled && isOn(n)
+        && !!(n.meshPrimitive || meshOf(n) || (!ctx.modelSeedDir && ctx.pkg.has(n.meshRef.guid)));
+    const laterLevels = lodSource.meshesOfLaterLevels(st, hasMesh, isShown);
+    if (laterLevels.size) noteDropped('lodGroup.laterLevels', `${laterLevels.size} mesh object(s) of later levels left out: a mesh of the engine has its own levels`, ctx.verbose);
     const isMeshNode = (n) => hasMesh(n) && !laterLevels.has(n);
     const keep = (nid) => {
         if (keepCache.has(nid)) return keepCache.get(nid);
@@ -2133,8 +2145,9 @@ function emitScene(ctx, st, sceneName) {
             parentAttr = '';
         }
         // The size of a plane goes into the scale of its object, or into an entity of its own when objects are below it.
-        const isPlaneApart = n.meshPrimitive === 'Plane' && n.children.some(keep);
-        if (n.meshPrimitive === 'Plane' && !isPlaneApart) scale = [scale[0] * PLANE_SIZE, scale[1], scale[2] * PLANE_SIZE];
+        const primitive = isMeshNode(n) ? n.meshPrimitive : null;
+        const isPlaneApart = primitive === 'Plane' && n.children.some(keep);
+        if (primitive === 'Plane' && !isPlaneApart) scale = [scale[0] * PLANE_SIZE, scale[1], scale[2] * PLANE_SIZE];
         out.push(`[entity id="${eid}"${parentAttr}]`);
         out.push(`Name.value = "${sanitizeName(n.name || 'Unnamed')}"`);
         out.push(`Transform.position = ${fmt3(pos)}`);
@@ -2145,19 +2158,18 @@ function emitScene(ctx, st, sceneName) {
         let wasMesh = false;
         let meshRef = null, meshBase = null; // set when a multi-material node needs sibling parts
         const emitPrimitive = () => {
-            out.push(`MeshRenderer.meshPrimitive = ${n.meshPrimitive}`);
+            out.push(`MeshRenderer.meshPrimitive = ${primitive}`);
             emitMaterialRef(n, 0);
             emitMeshCommon(n);
         };
-        if (n.meshPrimitive) {
+        if (primitive) {
             if (!isPlaneApart) emitPrimitive();
             wasMesh = !isPlaneApart;
         } else if (isMeshNode(n)) {
             emitted.uniqueFbx.add(n.meshRef?.guid);
-            const ref = meshAssetOrLeaveOut(ctx, n.meshRef, objectPath(st, nid));
-            const mn = ref && (ref.meshName ?? convertOrLeaveOut(ctx, `${n.meshRef.guid}/${n.meshRef.fileID}/${n.meshName}`,
-                'mesh.leftOut', objectPath(st, nid), () => modelMeshName(ctx, n.meshRef, n.meshName)));
-            if (ref && mn !== null) {
+            const mesh = meshOf(n);
+            if (mesh) {
+                const { ref, name: mn } = mesh;
                 out.push(`MeshRenderer.meshAsset = [path="${ref.path}" guid="${ref.guid}"]`);
                 // The engine takes the first mesh of the model when the name misses.
                 // A model with one mesh ignores it, so it is safe to always emit.
@@ -4217,7 +4229,7 @@ function printHumanReport(ctx, st, emitted, outFile, sceneNameTag) {
     }
     console.log(`skipped cameras:           ${s.skippedCameras}`);
     console.log(`skipped particle systems:  ${s.skippedParticles}`);
-    console.log(`lod groups seen:           ${s.lodGroups} (meshes of later levels left out: ${s.laterLevelMeshes}; an engine mesh has its own levels)`);
+    console.log(`lod groups seen:           ${s.lodGroups}`);
     console.log(`fbx sub-part nodes emitted:${s.fbxSubPartNodes} (multi-node prop children: glass/lids/drawers/arms)`);
     console.log(`mod-target root fallbacks: ${s.modTargetFallbacks}`);
     console.log(`mod-target conflicts:      ${s.modTargetConflicts}`);
