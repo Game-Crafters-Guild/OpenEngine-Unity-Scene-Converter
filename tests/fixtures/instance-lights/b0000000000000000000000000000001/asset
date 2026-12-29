@@ -160,3 +160,21 @@ PrefabInstance:
     m_RemovedComponents:
     - {fileID: 5092, guid: b0000000000000000000000000000005, type: 3}
   m_SourcePrefab: {fileID: 100100000, guid: b0000000000000000000000000000005, type: 3}
+--- !u!1001 &9800
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 5100, guid: b0000000000000000000000000000006, type: 3}
+      propertyPath: m_Name
+      value: Swapped
+      objectReference: {fileID: 0}
+    - target: {fileID: 5092, guid: b0000000000000000000000000000006, type: 3}
+      propertyPath: m_Intensity
+      value: 9
+      objectReference: {fileID: 0}
+    - target: {fileID: 300, guid: b0000000000000000000000000000006, type: 3}
+      propertyPath: m_Range
+      value: 6
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: b0000000000000000000000000000006, type: 3}

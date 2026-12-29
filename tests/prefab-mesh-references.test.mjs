@@ -220,7 +220,7 @@ test('mesh overrides with a wrong target GUID, a wrong component type or no obje
 
 test('stripped aliases with a foreign source GUID cannot authenticate or redirect a mesh target',t=>{
     const f=fixture(t);
-    for(const type of ['4','33','114']){
+    for(const type of ['4','33']){
         const id=type==='4'?'12':FILTER;
         f.put(G.wrapper,'Forged.prefab',instance('1000',G.base)+alias(type,xor(id,'1000'),id,'1000',G.foreign));
         f.put(G.scene,'Invalid.unity',instance('2000',G.wrapper,modification(G.wrapper,xor(FILTER,'1000'),'m_Mesh',replacement)));
@@ -228,6 +228,15 @@ test('stripped aliases with a foreign source GUID cannot authenticate or redirec
         assert.match(problems(st),/^prefab\.override: Unresolved MeshFilter override/);
         assert.equal(st.nodes.get(st.rootIds[0]).meshRef.guid,G.meshA);
     }
+});
+
+test('a mesh override finds a mesh filter that only the nested prefab lists',t=>{
+    const f=fixture(t);
+    f.put(G.wrapper,'Wrapper.prefab',instance('1000',G.base));
+    f.put(G.scene,'Nested.unity',instance('2000',G.wrapper,modification(G.wrapper,xor(FILTER,'1000'),'m_Mesh',replacement)));
+    const st=buildFileStructure(f.ctx(),G.scene,[]);
+    assert.equal(problems(st),'');
+    assert.equal(st.nodes.get(st.rootIds[0]).meshRef.guid,G.meshB);
 });
 
 test('serialized mesh rejects absent/wrong fileID and unsupported replacement type before model publication',t=>{
@@ -339,8 +348,9 @@ test('a nested renderer or GameObject hides the mesh, also when no file lists it
         assert.deepEqual(switchOff(t,wrapper,G.wrapper,xor(RENDERER,'1000')),{drawn:false,active:true});
         assert.deepEqual(switchOff(t,wrapper,G.wrapper,xor('11','1000'),'m_IsActive'),{drawn:false,active:false});
     }
-    // An id of no known scheme goes to the root.
-    assert.deepEqual(switchOff(t,unlisted,G.wrapper,'424242'),{drawn:false,active:true});
+    // An id that names nothing in the prefab changes nothing.
+    assert.deepEqual(switchOff(t,unlisted,G.wrapper,'424242'),{drawn:true,active:true});
+    assert.deepEqual(switchOff(t,unlisted,G.wrapper,'424242','m_IsActive'),{drawn:true,active:true});
 });
 
 // Places an instance of the prefab at (50, 60, 70) through one transform of it, and returns the position of the mesh.

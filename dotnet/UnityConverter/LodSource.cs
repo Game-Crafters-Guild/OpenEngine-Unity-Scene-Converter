@@ -39,7 +39,7 @@ internal static class LodSource
     public static UnityObjectReference? Reference(YamlMap? raw, FileStructure scope, string expectedClass)
     {
         if (raw == null || raw.Str("fileID") == "0") return null;
-        string id = raw.Str("fileID") ?? "undefined", guid = (raw.Str("guid") ?? scope.SourceGuid).ToLowerInvariant();
+        string id = raw.Str("fileID") ?? "no id", guid = (raw.Str("guid") ?? scope.SourceGuid).ToLowerInvariant();
         if (!Regex.IsMatch(id, @"^-?[0-9]+$") || !Regex.IsMatch(guid, "^[0-9a-f]{32}$"))
             throw new InvalidDataException($"Invalid source reference {guid}/{id}");
         bool embedded = string.IsNullOrEmpty(raw.Str("guid"));
@@ -120,7 +120,7 @@ internal static class LodSource
                 string? rendererId = reference?.Str("fileID");
                 string? node = rendererId != null && string.IsNullOrEmpty(reference?.Str("guid")) ? st.AnchorToNode.GetValueOrDefault(rendererId) : null;
                 if (node == null || st.AnchorTypes.GetValueOrDefault(rendererId!) is not ("23" or "137"))
-                    throw new InvalidDataException($"Unresolved LODGroup renderer {st.SourceGuid}/{rendererId ?? "undefined"}");
+                    throw new InvalidDataException($"Unresolved LODGroup renderer {st.SourceGuid}/{rendererId ?? "no id"}");
                 renderers.Add(new(new(st.SourceGuid, rendererId!), node));
             }
             group.Levels.Add(new(Numeric(level["screenRelativeHeight"], "screenRelativeHeight", 0, 1),
@@ -164,14 +164,14 @@ internal static class LodSource
                     mod.Str("propertyPath")?.StartsWith("m_LocalReferencePoint", StringComparison.Ordinal) == true ||
                     mod.Str("propertyPath") is "m_Size" or "m_FadeMode" or "m_AnimateCrossFading" or "m_LastLODIsBillboard")
                 {
-                    problems.Add($"Unresolved LODGroup override {id ?? "undefined"}");
+                    problems.Add($"Unresolved LODGroup override {id ?? "no id"}");
                     handled.Add(mod);
                 }
                 continue;
             }
             if (target?.Str("guid")?.ToLowerInvariant() != sub.SourceGuid)
             {
-                problems.Add($"LODGroup override target {target?.Str("guid") ?? "undefined"}/{id} is outside the prefab");
+                problems.Add($"LODGroup override target {target?.Str("guid") ?? "no guid"}/{id} is outside the prefab");
                 handled.Add(mod);
                 continue;
             }

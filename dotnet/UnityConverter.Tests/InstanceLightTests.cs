@@ -24,6 +24,8 @@ public class InstanceLightTests
         Assert.Equal("", Light(scene, "SpotToPoint"));
         Assert.Equal("type = 1; color = (1, 0.5, 0.25); intensity = 300000; intensityUnit = Candela; range = 7; castsShadows = false", Light(scene, "Spot"));
         Assert.False(scene.Entities.ContainsKey("Removed"));
+        // The change of the removed light does not reach the light that a prefab in between put in its place.
+        Assert.Equal("type = 1; color = (1, 0.5, 0.25); intensity = 500000; intensityUnit = Candela; range = 6; castsShadows = false", Light(scene, "Swapped"));
         Assert.Equal(kLamp + "; enabled = false", Light(scene, "Lamp")); // in a nested prefab, by its unlisted id
         Assert.Equal(kLamp + "; enabled = false", Light(scene, "ListedOff"));
         Assert.Equal(kLamp + "; enabled = false", Light(scene, "BareLamp")); // the light of BareRemoved is gone

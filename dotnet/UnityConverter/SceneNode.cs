@@ -109,6 +109,7 @@ internal sealed class FileStructure
     public readonly Dictionary<string, string> AnchorToNode = [];
     public readonly Dictionary<string, string> AnchorTypes = [];
     public readonly List<string> RootIds = [];
+    public readonly HashSet<string> RemovedIds = []; // what an instance in this file took out of its prefab
     public Dictionary<string, InstanceClone>? InstanceClones;
 
     public SceneNode Get(string id) => NodesById[id];
@@ -150,4 +151,5 @@ internal sealed class InstanceClone
     public required Dictionary<string, string> Map; // sub node id -> clone id
     public required Dictionary<LodSourceGroup, LodSourceGroup> GroupClones;
     public required string RootCloneId;
+    public bool HasOtherIds; // an entry of the file shows that its ids do not follow NestedId
 }

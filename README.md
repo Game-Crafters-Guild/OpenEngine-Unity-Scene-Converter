@@ -224,11 +224,12 @@ reference illuminance:
   flags / mesh / materials / the values of a light) and the objects, meshes and
   lights that the instance removes. Synty "variant" prefabs that wrap an FBX
   model prefab become a single mesh node.
-- Mod targets that are Unity hash-computed fileIDs (nested prefab internals)
-  are discriminated via the scene's *stripped* docs: the single unresolvable
-  class-4 `m_CorrespondingSourceObject` fileID per instance is the instance
-  root transform's computed id, so root TRS mods land exactly; other unknown
-  targets are dropped and counted (`dropped deep ...` stats).
+- A change of an instance finds its object in the prefab, in a prefab nested in
+  it (the id of a nested object is computed, so no file has to list it), and at
+  the root of a model. The other objects of a model have ids that no file lists:
+  a change of one of them is left out and named. For a model with ids of an
+  older kind, the first change of the name or the place goes to the root, and
+  every change does when the prefab holds only that model.
 - Unity builtin meshes map to engine primitives (Cube/Sphere/Capsule/Plane).
   The engine has no cylinder and no quad: an object with one of them is left out.
 
@@ -241,17 +242,20 @@ converts everything else, and names the part in the report at the end (and in
 | Kind | What the scene goes without |
 |---|---|
 | `mesh.leftOut` | The mesh of the object: a builtin shape without a counterpart, or an asset that is missing or not readable. The object never shows another mesh in its place |
-| `material.leftOut` | The material: the mesh keeps the material of its model |
+| `material.leftOut` | The material, because its file is missing or not readable: the mesh keeps the material of its model |
+| `texture.leftOut` | The texture; its material is converted without it |
 | `lodGroup.leftOut` | The record of the LOD group; its meshes are converted |
 | `prefab.leftOut` | The whole instance: its prefab is missing, not readable, empty, or contains itself |
 | `prefab.override` | One change of the instance that names nothing in the prefab; the prefab's own value stays |
-| `prefab.reference` | One entry of the file that names two objects or a foreign prefab; the first one stays |
-| `volume.leftOut` | The volume profile |
+| `prefab.reference` | One entry of the file that names two objects or a foreign prefab, and the first one stays; or the parent of an object that is above itself |
+| `volume.leftOut` | The volume profile, because it is missing or not readable |
 
 Parts with the same reason share a line, which names the first five and counts
 the others. A part of an object that is switched off is not named, because the
 object is not in the scene. A fault of the machine, such as a full disk, still
-stops the run. Guarded by `tests/left-out-parts.test.mjs`.
+stops the run. A reason that starts with "Fault of the converter" is a defect of
+this program: please report it. Guarded by `tests/left-out-parts.test.mjs` and
+`tests/instance-targets.test.mjs`.
 
 ### Materials
 

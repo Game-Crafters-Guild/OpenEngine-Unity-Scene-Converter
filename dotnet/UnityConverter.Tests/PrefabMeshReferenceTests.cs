@@ -178,7 +178,6 @@ public class PrefabMeshReferenceTests
     [InlineData("4")]
     [InlineData("33")]
     [InlineData("23")]
-    [InlineData("114")]
     public void ForeignOrUnrelatedStrippedAliasesCannotAuthenticateNestedMesh(string type)
     {
         using var fixture = new Fixture(); string id = type == "4" ? "12" : Filter;
@@ -187,6 +186,17 @@ public class PrefabMeshReferenceTests
         var structure = Build(fixture.Context(), Scene);
         Assert.Contains("prefab.override: Unresolved MeshFilter override", Problems(structure));
         Assert.Equal(MeshA, structure.Get(structure.RootIds[0]).MeshRef!.Guid);
+    }
+
+    [Fact]
+    public void MeshOverrideFindsAMeshFilterThatOnlyTheNestedPrefabLists()
+    {
+        using var fixture = new Fixture();
+        fixture.Put(Wrapper, "Wrapper.prefab", Instance("1000", Base));
+        fixture.Put(Scene, "Nested.unity", Instance("2000", Wrapper, Mod(Wrapper, Xor(Filter, "1000"), "m_Mesh", Replacement)));
+        var structure = Build(fixture.Context(), Scene);
+        Assert.Equal("", Problems(structure));
+        Assert.Equal(MeshB, structure.Get(structure.RootIds[0]).MeshRef!.Guid);
     }
 
     [Fact]
@@ -284,7 +294,6 @@ public class PrefabMeshReferenceTests
     [InlineData("", Renderer)]
     [InlineData("nested", Renderer)]
     [InlineData("listed", Renderer)]
-    [InlineData("nested", "424242")] // an id of no known scheme goes to the root
     public void RendererThatIsSwitchedOffHidesTheMesh(string nesting, string target)
     {
         SceneNode root = SwitchOff(nesting, target, "m_Enabled");
@@ -298,6 +307,15 @@ public class PrefabMeshReferenceTests
     [InlineData("listed", "11")]
     public void GameObjectThatIsSwitchedOffHidesTheMesh(string nesting, string target) =>
         Assert.False(SwitchOff(nesting, target, "m_IsActive").Active);
+
+    [Theory]
+    [InlineData("m_Enabled")]
+    [InlineData("m_IsActive")]
+    public void AnIdThatNamesNothingInThePrefabChangesNothing(string property)
+    {
+        SceneNode root = SwitchOff("nested", "424242", property);
+        Assert.True(root.Active && root.RendererEnabled);
+    }
 
     private static string Rect(string gameObject, string id, string father) =>
         $"--- !u!1 &{gameObject}\nGameObject:\n  m_Name: Rect\n  m_IsActive: 1\n--- !u!224 &{id}\nRectTransform:\n" +

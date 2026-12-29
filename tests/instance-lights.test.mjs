@@ -25,7 +25,10 @@ test('the instance changes the type of a light, also from a type without a count
     assert.deepEqual(light('Spot'), { type: '1', color: '(1, 0.5, 0.25)', intensity: '300000', intensityUnit: 'Candela', range: '7', castsShadows: 'false' });
 });
 
-test('a light that the instance removes is not in the scene', () => assert.equal(entities.has('Removed'), false));
+test('a light that the instance removes is not in the scene, and a change of it does not reach the light in its place', () => {
+    assert.equal(entities.has('Removed'), false);
+    assert.deepEqual(light('Swapped'), { type: '1', color: '(1, 0.5, 0.25)', intensity: '500000', intensityUnit: 'Candela', range: '6', castsShadows: 'false' });
+});
 
 test('a light in a nested prefab is reached by its listed id, and by an id that the file does not list', () => {
     assert.deepEqual(light('Lamp'), { ...kLamp, enabled: 'false' });

@@ -7,10 +7,11 @@ import { fileURLToPath } from 'node:url';
 
 const kHere = path.dirname(fileURLToPath(import.meta.url));
 
-// The exit code, the report lines `kind: detail`, and the lines of each entity by its name.
-export function convertPackage(name, scene) {
+// The exit code, the report lines `kind: detail`, and the lines of each entity by its name. `prepare(project)` runs first.
+export function convertPackage(name, scene, prepare = () => {}) {
     const project = fs.mkdtempSync(path.join(os.tmpdir(), `${name}-`));
     try {
+        prepare(project);
         const run = spawnSync(process.execPath, [path.join(kHere, '..', '..', 'src', 'convert.js'), '--pkg', path.join(kHere, name),
             '--scene', scene, '--project', project, '--png', '--json'], { encoding: 'utf8' });
         if (run.status !== 0) return { status: run.status, stderr: run.stderr, report: [], entities: new Map() };
