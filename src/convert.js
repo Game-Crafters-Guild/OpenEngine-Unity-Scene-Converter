@@ -2159,8 +2159,7 @@ function emitScene(ctx, st, sceneName) {
         let meshRef = null, meshBase = null; // set when a multi-material node needs sibling parts
         const emitPrimitive = () => {
             out.push(`MeshRenderer.meshPrimitive = ${primitive}`);
-            emitMaterialRef(n, 0);
-            emitMeshCommon(n);
+            emitMeshCommon(n, emitMaterialRef(n, 0));
         };
         if (primitive) {
             if (!isPlaneApart) emitPrimitive();
@@ -2335,6 +2334,7 @@ function emitScene(ctx, st, sceneName) {
         }
         const hidden = ctx.matHide.has(ug);
         if (hidden) emitted.hiddenSkyFx++;
+        if (ctx.matHide.get(ug)) noteLeftOut('mesh.hidden', objectPath(st, n.id), ctx.matHide.get(ug));
         return hidden;
     };
 
@@ -2951,7 +2951,7 @@ const sanitizeFileName = (s) => (s || 'Material').replace(/[^A-Za-z0-9._-]+/g, '
 // Parse the m_SavedProperties of a Unity material YAML into a plain struct.
 function parseUnityMat(text) {
     if (!/m_SavedProperties:/.test(text)) return null;
-    const info = { shaderGuid: null, keywords: new Set(), renderType: '', texEnvs: {}, texST: {}, floats: {}, colors: {} };
+    const info = { shaderGuid: null, keywords: new Set(), renderType: '', texSlots: new Set(), texEnvs: {}, texST: {}, floats: {}, colors: {} };
     const sh = text.match(/m_Shader:\s*\{fileID:\s*[-\d]+,\s*guid:\s*([0-9a-fA-F]{32})/);
     if (sh) info.shaderGuid = sh[1].toLowerCase();
     const kw = text.match(/m_ValidKeywords:\s*([\s\S]*?)\n\s*m_InvalidKeywords:/);
@@ -2961,7 +2961,11 @@ function parseUnityMat(text) {
     const texBlock = text.match(/m_TexEnvs:\s*([\s\S]*?)\n\s*m_Ints:/);
     if (texBlock) {
         const re = /-\s*(\w+):\s*\n\s*m_Texture:\s*\{fileID:\s*(\d+)(?:,\s*guid:\s*([0-9a-f]{32}))?/g;
-        let m; while ((m = re.exec(texBlock[1]))) if (m[3]) info.texEnvs[m[1]] = m[3];
+        let m;
+        while ((m = re.exec(texBlock[1]))) {
+            info.texSlots.add(m[1]);
+            if (m[3]) info.texEnvs[m[1]] = m[3];
+        }
         // Per-slot UV transform (m_Scale/m_Offset), recorded whether or not the slot
         // binds a texture: URP Lit's shared _BaseMap ST transforms EVERY sample, so
         // it matters even when _BaseMap itself is empty. Identity slots are omitted.
@@ -3154,7 +3158,7 @@ const kShaderDispatch = {
     // a degraded standard_pbr moon card is a giant flat white slab in the sky.
     // The material is still generated and bound (inspectable provenance); only
     // the renderer is disabled. FogDome/SkyDome stays: it is translucent and
-    // carries the authored night haze mood.
+    // carries the authored night haze mood (longFade is for denser surfaces).
     'e8644287': { name: 'Moon',                   surface: 'standard_pbr', note: 'engine owns sky — hidden', hideMesh: true },
     '3d532bc2': { name: 'Skybox_Generic',         surface: 'standard_pbr', note: 'engine owns sky — degraded' },
     // Aurora is unmappable (no material emitted), and its curtain meshes render
@@ -3233,6 +3237,9 @@ function classifyMaterial(info, name) {
         return { family: disp.name, mappable: true, surface: disp.surface, note: disp.note,
                  hideMesh: !!disp.hideMesh, urpLit: !!disp.urpLit };
     }
+    // A foliage shader that keeps leaf and wood apart has a texture for each, whatever its own guid is.
+    if (info.texSlots.has('_Leaf_Texture') && info.texSlots.has('_Trunk_Texture'))
+        return { family: 'Foliage', mappable: true, surface: 'foliage', note: 'leaf and wood by vertex color; wind not converted' };
     const label = 'Unknown(' + (info.shaderGuid || 'null').slice(0, 8) + ')';
     if (hasAutoNamedProps(info) && !hasRecognizableSlot(info))
         return { family: label, mappable: false, reason: 'auto-named ShaderGraph properties' };
@@ -3255,6 +3262,18 @@ function srgbToLinear(c) {
 function linearizeUnityTint(rgba) {
     if (rgba[0] > 1 || rgba[1] > 1 || rgba[2] > 1) return rgba; // HDR: passthrough
     return [srgbToLinear(rgba[0]), srgbToLinear(rgba[1]), srgbToLinear(rgba[2]), rgba[3]];
+}
+
+// A surface that fades out in front of other objects over a long distance is a veil. Without the fade it is a wall. Over
+// a short distance (a glow, a flame) only a soft edge is lost. Returns the distance in meters when it is long, or 0.
+// The `Soft_Distance` of a graph is 1 / meters; the stock particle shaders have a near and a far distance.
+const kLongFade = 5, kWallOpacity = 0.5;
+function longFade(info) {
+    const f = info.floats;
+    let distance = 0;
+    if (f._Enable_Soft_Particles !== undefined) distance = f._Enable_Soft_Particles === 1 && f._Soft_Distance > 0 ? 1 / f._Soft_Distance : 0;
+    else if (f._SoftParticlesEnabled === 1) distance = (f._SoftParticlesFarFadeDistance ?? 0) - (f._SoftParticlesNearFadeDistance ?? 0);
+    return distance > kLongFade ? Math.round(distance) : 0;
 }
 
 // Build an engine StandardPBR MaterialDocument from parsed Unity .mat props.
@@ -3602,6 +3621,7 @@ function remapPropWaterSubmesh(node, unityMatGuid) {
 // edited their copy, which is warned about and never clobbered.
 const kWaterShaderRel = 'water_stylized.glsl';
 const kFallsShaderRel = 'waterfall_fx.glsl';
+const kFoliageShaderRel = 'foliage.glsl';
 const kShaderSrcDir = path.join(__dirname, '..', 'shaders');
 const kShippedHashesFile = 'shipped-hashes.json';
 
@@ -3762,6 +3782,74 @@ function buildWaterDoc(ctx, info, materialName) {
 
 // Build a FALLS churn-FX MaterialDocument from a Synty Waterfall .mat (GUID 87c14512) — the
 // white/cyan churn ribbons at the falls' lips (WaterFall_Top_FX).
+// Build the material of a foliage shader that keeps leaf and wood apart (foliage.glsl). A property that the material does
+// not list has the default of the shader. The noise of the source has three octaves; the surface has the strongest one,
+// with one cell for 8 / frequency meters.
+function buildFoliageDoc(ctx, info, materialName) {
+    ensureSurfaceShaderCopied(ctx, kFoliageShaderRel);
+    const f = info.floats, c = info.colors;
+    const number = (key, fallback) => f[key] ?? fallback;
+    const isOn = (key, fallback = 0) => number(key, fallback) === 1;
+    const unit = (value) => round7(Math.max(0, Math.min(1, value)));
+    const color = (key, fallback = [1, 1, 1, 1]) => linearizeUnityTint(c[key] ?? fallback).slice(0, 3).map(round7);
+    const white = [1, 1, 1];
+
+    const hasNoise = isOn('_Use_Color_Noise', 1);
+    const isLeafFlat = isOn('_Leaf_Flat_Color'), isTrunkFlat = isOn('_Trunk_Flat_Color_Switch');
+    const leaf = hasNoise || isLeafFlat ? color('_Leaf_Base_Color') : white;
+    const trunk = hasNoise || isTrunkFlat ? color('_Trunk_Base_Color') : white;
+    const cells = (key, fallback) => round7(number(key, fallback) / 8);
+    const props = {
+        baseColor: [...leaf, 1],
+        leafVariation: hasNoise ? color('_Leaf_Noise_Color') : leaf,
+        leafWideVariation: hasNoise ? color('_Leaf_Noise_Large_Color') : leaf,
+        leafTextured: !isLeafFlat,
+        leafNormalStrength: 0,
+        roughness: Math.max(0.04, unit(1 - number('_Leaf_Smoothness', 0.2))),
+        metallic: unit(number('_Leaf_Metallic', 0)),
+        trunkColor: trunk,
+        trunkVariation: hasNoise || isTrunkFlat ? color('_Trunk_Noise_Color') : trunk,
+        trunkTextured: !isTrunkFlat,
+        trunkNormalStrength: 0,
+        trunkRoughness: Math.max(0.04, unit(1 - number('_Trunk_Smoothness', 0.2))),
+        trunkMetallic: unit(number('_Trunk_Metallic', 0)),
+        fineCellsPerMeter: hasNoise || isTrunkFlat ? cells('_Color_Noise_Small_Freq', 0.78) : 0,
+        wideCellsPerMeter: hasNoise ? cells('_Color_Noise_Large_Freq', 0.68) : 0,
+        topColor: color('_Frosting_Color', [0.455, 0.604, 0.078, 1]),
+        topAmount: isOn('_Enable_Frosting') ? round7(number('_Frosting_Falloff', 1.02)) : 0,
+        topExponent: round7(number('_Frosting_Height', 0)),
+        alphaCutoff: unit(number('_Alpha_Clip_Threshold', 0.5)),
+    };
+
+    const textures = {};
+    // The V axis of the engine is 1 - V of the source.
+    const bind = (slot, key, kind, tilingKey, offsetKey) => {
+        const texture = pickTexture(ctx, info, [key], kind);
+        if (!texture) return false;
+        textures[slot] = { guid: texture.guid, path: texture.path };
+        const [sx, sy] = c[tilingKey] ?? [1, 1], [ox, oy] = c[offsetKey] ?? [0, 0];
+        if (sx !== 1 || sy !== 1 || ox !== 0 || oy !== 0)
+            Object.assign(textures[slot], { tiling: [round7(sx), round7(sy)], offset: [round7(ox), round7(1 - sy - oy)] });
+        return true;
+    };
+    bind('albedoMap', '_Leaf_Texture', 'color', '_Leaf_Tiling', '_Leaf_Offset');
+    bind('trunkMap', '_Trunk_Texture', 'color', '_Trunk_Tiling', '_Trunk_Offset');
+    if (isOn('_Enable_Leaf_Normal') && bind('normalMap', '_Leaf_Normal', 'normal', '_Leaf_Normal_Tiling', '_Leaf_Normal_Offset'))
+        props.leafNormalStrength = round7(number('_Leaf_Normal_Strength', 0.5));
+    if (isOn('_Enable_Trunk_Normal') && bind('trunkNormalMap', '_Trunk_Normal', 'normal', '_Trunk_Normal_Tiling', '_Trunk_Normal_Offset'))
+        props.trunkNormalStrength = round7(number('_Trunk_Normal_Strength', 0.5));
+
+    const drop = (detail) => noteDropped('material', `Foliage ${materialName}: ${detail}`, ctx.verbose);
+    if (isOn('_Enable_Emission')) drop('the emission is not converted');
+    if (info.texEnvs._Leaf_Ambient_Occlusion || info.texEnvs._Trunk_Ambient_Occlusion) drop('the ambient occlusion maps are not converted');
+
+    const doc = { schemaVersion: 3, materialName, lightingModel: 'StandardPBR', surfaceShader: kFoliageShaderRel, alphaMode: 'Mask' };
+    if (number('_Cull', 0) === 0) doc.doubleSided = true;
+    doc.properties = props;
+    if (Object.keys(textures).length) doc.textures = textures;
+    return { doc, needsFidelity: true };
+}
+
 // The graph is an emission-driven transparent FX surface (waterfall_fx.glsl carries the decoded
 // node math); the previous routing degraded it to standard_pbr, which scraped stale legacy
 // floats into an invisible material (green _Color tint, opacity 0, alphaMode Blend).
@@ -3857,7 +3945,7 @@ function resolveMaterial(ctx, unityMatGuid) {
         const cls = classifyMaterial(info, name);
         const fam = famStat(ctx, cls.family);
         if (cls.note) fam.note = cls.note;
-        if (cls.hideMesh) ctx.matHide.add(unityMatGuid);
+        if (cls.hideMesh) ctx.matHide.set(unityMatGuid, null);
         if (!cls.mappable) {
             // No OpenPBR analogue: leave the renderer at its FBX default rather
             // than emit a scraped-garbage material (Aurora used to ship a fully
@@ -3872,7 +3960,12 @@ function resolveMaterial(ctx, unityMatGuid) {
                 ? buildWaterDoc(ctx, info, name)
                 : cls.surface === 'waterfall_fx'
                 ? buildFallsDoc(ctx, info, name)
+                : cls.surface === 'foliage'
+                ? buildFoliageDoc(ctx, info, name)
                 : buildMaterialDoc(ctx, info, name, cls);
+            const lostFade = doc.alphaMode === 'Blend' && doc.properties.opacity > kWallOpacity ? longFade(info) : 0;
+            if (lostFade)
+                ctx.matHide.set(unityMatGuid, `${ctx.pkg.get(unityMatGuid).assetPath}: the surface fades over ${lostFade} m in front of other objects. The converter cannot write this fade, and without it the surface is a wall, so the object is switched off`);
             if (needsFidelity) {
                 const base = sanitizeFileName(name) + '__' + unityMatGuid.slice(0, 8);
                 const rel = kMatOutRel + '/' + base + '.material';
@@ -4011,7 +4104,7 @@ function main(argv = process.argv) {
         assetDb: null,
         structureCache: new Map(),
         materialCache: new Map(),
-        matHide: new Set(),     // unity material guids whose bound meshes must not render (engine owns sky / unmappable FX)
+        matHide: new Map(),     // unity material guids whose bound meshes must not render -> the reason, null for the sky and its effects
         renderSettings: null,
         volumeOverrides: null,
         matOutDir: null,
@@ -4188,7 +4281,7 @@ function printHumanReport(ctx, st, emitted, outFile, sceneNameTag) {
     console.log(`entities emitted:          ${emitted.entities} (${emitted.meshEntities} mesh, ${emitted.groupEntities} group)`);
     console.log(`extra material-part ents:  ${emitted.materialParts} (siblings for multi-material meshes)`);
     console.log(`material refs bound:       ${emitted.materialsBound}`);
-    console.log(`sky/FX meshes hidden:      ${emitted.hiddenSkyFx} (hideMesh families: engine owns sky / unmappable FX)`);
+    console.log(`sky/FX meshes hidden:      ${emitted.hiddenSkyFx} (engine owns sky / unmappable FX / fade without a counterpart)`);
     console.log(`.material assets generated:${ctx.matStats.generated} (skipped plain: ${ctx.matStats.skippedPlain}, unresolved .mat: ${ctx.matStats.unresolvedMat})`);
     console.log(`material textures resolved:${ctx.matStats.texResolved} (ktx2-encoded: ${ctx.matStats.texEncoded}, copied-in: ${ctx.matStats.texCopied}, unresolved: ${ctx.matStats.texUnresolved})`);
 

@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
 
 const kHere = path.dirname(fileURLToPath(import.meta.url));
 
-// The exit code, the report lines `kind: detail`, and the lines of each entity by its name. `prepare(project)` runs first.
+// The exit code, the report lines `kind: detail`, the lines of each entity by its name, and the materials by their names.
+// `prepare(project)` runs first.
 export function convertPackage(name, scene, prepare = () => {}) {
     const project = fs.mkdtempSync(path.join(os.tmpdir(), `${name}-`));
     try {
@@ -18,7 +19,10 @@ export function convertPackage(name, scene, prepare = () => {}) {
         const record = JSON.parse(run.stdout.trim().split('\n').at(-1)).scenes[0];
         const entities = new Map(fs.readFileSync(record.output, 'utf8').split('[entity ').slice(1)
             .map(block => [/Name\.value = "(.*)"/.exec(block)[1], block]));
-        return { status: 0, stderr: run.stderr, report: record.dropped.map(d => `${d.kind}: ${d.detail}`), entities };
+        const folder = path.join(project, 'assets', 'Materials_Unity');
+        const materials = new Map((fs.existsSync(folder) ? fs.readdirSync(folder) : []).filter(file => file.endsWith('.material'))
+            .map(file => JSON.parse(fs.readFileSync(path.join(folder, file), 'utf8'))).map(material => [material.materialName, material]));
+        return { status: 0, stderr: run.stderr, report: record.dropped.map(d => `${d.kind}: ${d.detail}`), entities, materials };
     } finally {
         fs.rmSync(project, { recursive: true, force: true });
     }

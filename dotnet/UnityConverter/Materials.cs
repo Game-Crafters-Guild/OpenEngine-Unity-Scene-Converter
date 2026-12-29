@@ -51,6 +51,7 @@ internal static class Materials
         public string? ShaderGuid;
         public readonly HashSet<string> Keywords = [];
         public string RenderType = "";
+        public readonly HashSet<string> TexSlots = []; // the empty ones too
         public readonly Dictionary<string, string> TexEnvs = [];
         public readonly List<string> TexEnvOrder = [];
         // Per-slot UV transform [sx, sy, ox, oy]; identity slots are omitted.
@@ -98,8 +99,9 @@ internal static class Materials
         {
             foreach (Match m in kTexEnvRe.Matches(texBlock.Groups[1].Value))
             {
-                if (!m.Groups[3].Success) continue;
                 string key = m.Groups[1].Value;
+                info.TexSlots.Add(key);
+                if (!m.Groups[3].Success) continue;
                 if (!info.TexEnvs.ContainsKey(key)) info.TexEnvOrder.Add(key);
                 info.TexEnvs[key] = m.Groups[3].Value;
             }
@@ -417,6 +419,9 @@ internal static class Materials
             return new MatClass { Family = disp.Name, Mappable = true, Surface = disp.Surface, Note = disp.Note,
                                   HideMesh = disp.HideMesh, UrpLit = disp.UrpLit };
         }
+        // A foliage shader that keeps leaf and wood apart has a texture for each, whatever its own guid is.
+        if (info.TexSlots.Contains("_Leaf_Texture") && info.TexSlots.Contains("_Trunk_Texture"))
+            return new MatClass { Family = "Foliage", Mappable = true, Surface = "foliage", Note = "leaf and wood by vertex color; wind not converted" };
         string guidLabel = info.ShaderGuid ?? "null";
         string label = "Unknown(" + (guidLabel.Length > 8 ? guidLabel[..8] : guidLabel) + ")";
         if (HasAutoNamedProps(info) && !HasRecognizableSlot(info))
@@ -434,6 +439,20 @@ internal static class Materials
     {
         public required JsonObj Doc;
         public bool NeedsFidelity;
+    }
+
+    // A surface that fades out in front of other objects over a long distance is a veil. Without the fade it is a wall.
+    // Over a short distance (a glow, a flame) only a soft edge is lost. Returns the distance in meters when it is long, or 0.
+    // The `Soft_Distance` of a graph is 1 / meters; the stock particle shaders have a near and a far distance.
+    private const double kLongFade = 5, kWallOpacity = 0.5;
+    public static double LongFade(UnityMatInfo info)
+    {
+        double distance = 0;
+        if (info.Float("_Enable_Soft_Particles") is double isSoft)
+            distance = isSoft == 1 && info.Float("_Soft_Distance") is double perMeter and > 0 ? 1 / perMeter : 0;
+        else if (info.Float("_SoftParticlesEnabled") == 1)
+            distance = (info.Float("_SoftParticlesFarFadeDistance") ?? 0) - (info.Float("_SoftParticlesNearFadeDistance") ?? 0);
+        return distance > kLongFade ? Js.MathRound(distance) : 0;
     }
 
     // ---------------------------------------------------------- StandardPBR
@@ -722,6 +741,7 @@ internal static class Materials
     // ------------------------------------------------------- water (FLOW) --
     public const string kWaterShaderRel = "water_stylized.glsl";
     public const string kFallsShaderRel = "waterfall_fx.glsl";
+    public const string kFoliageShaderRel = "foliage.glsl";
     public const string kShippedHashesFile = "shipped-hashes.json";
 
     public static string HashShaderText(string text) =>
@@ -882,6 +902,86 @@ internal static class Materials
         return new BuiltDoc { Doc = doc, NeedsFidelity = true };
     }
 
+    // ----------------------------------------------------------- foliage ----
+    // Build the material of a foliage shader that keeps leaf and wood apart (foliage.glsl). A property that the material
+    // does not list has the default of the shader. The noise of the source has three octaves; the surface has the
+    // strongest one, with one cell for 8 / frequency meters.
+    public static BuiltDoc BuildFoliageDoc(Ctx ctx, UnityMatInfo info, string materialName)
+    {
+        EnsureSurfaceShaderCopied(ctx, kFoliageShaderRel);
+        double Number(string key, double fallback) => info.Float(key) ?? fallback;
+        bool IsOn(string key, double fallback = 0) => Number(key, fallback) == 1;
+        double Unit(double value) => Round7(Math.Max(0, Math.Min(1, value)));
+        double[] white = [1, 1, 1];
+        double[] Color(string key, double[]? fallback = null) => [.. LinearizeUnityTint(info.Color(key) ?? fallback ?? [.. white, 1]).Take(3).Select(Round7)];
+
+        bool hasNoise = IsOn("_Use_Color_Noise", 1);
+        bool isLeafFlat = IsOn("_Leaf_Flat_Color"), isTrunkFlat = IsOn("_Trunk_Flat_Color_Switch");
+        double[] leaf = hasNoise || isLeafFlat ? Color("_Leaf_Base_Color") : white;
+        double[] trunk = hasNoise || isTrunkFlat ? Color("_Trunk_Base_Color") : white;
+        double Cells(string key, double fallback) => Round7(Number(key, fallback) / 8);
+        static JsonArr Json3(double[] color) => new(color.Cast<object?>());
+        var props = new JsonObj
+        {
+            ["baseColor"] = new JsonArr([leaf[0], leaf[1], leaf[2], 1.0]),
+            ["leafVariation"] = Json3(hasNoise ? Color("_Leaf_Noise_Color") : leaf),
+            ["leafWideVariation"] = Json3(hasNoise ? Color("_Leaf_Noise_Large_Color") : leaf),
+            ["leafTextured"] = !isLeafFlat,
+            ["leafNormalStrength"] = 0.0,
+            ["roughness"] = Math.Max(0.04, Unit(1 - Number("_Leaf_Smoothness", 0.2))),
+            ["metallic"] = Unit(Number("_Leaf_Metallic", 0)),
+            ["trunkColor"] = Json3(trunk),
+            ["trunkVariation"] = Json3(hasNoise || isTrunkFlat ? Color("_Trunk_Noise_Color") : trunk),
+            ["trunkTextured"] = !isTrunkFlat,
+            ["trunkNormalStrength"] = 0.0,
+            ["trunkRoughness"] = Math.Max(0.04, Unit(1 - Number("_Trunk_Smoothness", 0.2))),
+            ["trunkMetallic"] = Unit(Number("_Trunk_Metallic", 0)),
+            ["fineCellsPerMeter"] = hasNoise || isTrunkFlat ? Cells("_Color_Noise_Small_Freq", 0.78) : 0.0,
+            ["wideCellsPerMeter"] = hasNoise ? Cells("_Color_Noise_Large_Freq", 0.68) : 0.0,
+            ["topColor"] = Json3(Color("_Frosting_Color", [0.455, 0.604, 0.078, 1])),
+            ["topAmount"] = IsOn("_Enable_Frosting") ? Round7(Number("_Frosting_Falloff", 1.02)) : 0.0,
+            ["topExponent"] = Round7(Number("_Frosting_Height", 0)),
+            ["alphaCutoff"] = Unit(Number("_Alpha_Clip_Threshold", 0.5)),
+        };
+
+        var textures = new JsonObj();
+        // The V axis of the engine is 1 - V of the source.
+        bool Bind(string slot, string key, string kind, string tilingKey, string offsetKey)
+        {
+            AssetRef? texture = PickTexture(ctx, info, [key], kind);
+            if (texture == null) return false;
+            var bound = new JsonObj { ["guid"] = texture.Guid, ["path"] = texture.Path };
+            double[] tiling = info.Color(tilingKey) ?? [1, 1], offset = info.Color(offsetKey) ?? [0, 0];
+            if (tiling[0] != 1 || tiling[1] != 1 || offset[0] != 0 || offset[1] != 0)
+            {
+                bound["tiling"] = new JsonArr([Round7(tiling[0]), Round7(tiling[1])]);
+                bound["offset"] = new JsonArr([Round7(offset[0]), Round7(1 - tiling[1] - offset[1])]);
+            }
+            textures[slot] = bound;
+            return true;
+        }
+        Bind("albedoMap", "_Leaf_Texture", "color", "_Leaf_Tiling", "_Leaf_Offset");
+        Bind("trunkMap", "_Trunk_Texture", "color", "_Trunk_Tiling", "_Trunk_Offset");
+        if (IsOn("_Enable_Leaf_Normal") && Bind("normalMap", "_Leaf_Normal", "normal", "_Leaf_Normal_Tiling", "_Leaf_Normal_Offset"))
+            props["leafNormalStrength"] = Round7(Number("_Leaf_Normal_Strength", 0.5));
+        if (IsOn("_Enable_Trunk_Normal") && Bind("trunkNormalMap", "_Trunk_Normal", "normal", "_Trunk_Normal_Tiling", "_Trunk_Normal_Offset"))
+            props["trunkNormalStrength"] = Round7(Number("_Trunk_Normal_Strength", 0.5));
+
+        void Drop(string detail) => G.NoteDropped("material", $"Foliage {materialName}: {detail}", ctx.Verbose);
+        if (IsOn("_Enable_Emission")) Drop("the emission is not converted");
+        if (info.TexEnvs.ContainsKey("_Leaf_Ambient_Occlusion") || info.TexEnvs.ContainsKey("_Trunk_Ambient_Occlusion")) Drop("the ambient occlusion maps are not converted");
+
+        var doc = new JsonObj
+        {
+            ["schemaVersion"] = 3.0, ["materialName"] = materialName, ["lightingModel"] = "StandardPBR",
+            ["surfaceShader"] = kFoliageShaderRel, ["alphaMode"] = "Mask",
+        };
+        if (Number("_Cull", 0) == 0) doc["doubleSided"] = true;
+        doc["properties"] = props;
+        if (textures.Count > 0) doc["textures"] = textures;
+        return new BuiltDoc { Doc = doc, NeedsFidelity = true };
+    }
+
     // ------------------------------------------------------- falls (FX) ----
     public static BuiltDoc BuildFallsDoc(Ctx ctx, UnityMatInfo info, string materialName)
     {
@@ -991,7 +1091,7 @@ internal static class Materials
             MatClass cls = ClassifyMaterial(info, name);
             FamilyStat fam = FamStat(ctx, cls.Family);
             if (cls.Note != null) fam.Note = cls.Note;
-            if (cls.HideMesh) ctx.MatHide.Add(unityMatGuid);
+            if (cls.HideMesh) ctx.MatHide[unityMatGuid] = null;
             if (!cls.Mappable)
             {
                 fam.Fallback++;
@@ -1006,7 +1106,12 @@ internal static class Materials
                     ? BuildWaterDoc(ctx, info, name)
                     : cls.Surface == "waterfall_fx"
                     ? BuildFallsDoc(ctx, info, name)
+                    : cls.Surface == "foliage"
+                    ? BuildFoliageDoc(ctx, info, name)
                     : BuildMaterialDoc(ctx, info, name, cls);
+                double lostFade = built.Doc["alphaMode"] is "Blend" && built.Doc["properties"] is JsonObj p && p["opacity"] is > kWallOpacity ? LongFade(info) : 0;
+                if (lostFade > 0)
+                    ctx.MatHide[unityMatGuid] = $"{ctx.PkgGet(unityMatGuid)!.AssetPath}: the surface fades over {lostFade} m in front of other objects. The converter cannot write this fade, and without it the surface is a wall, so the object is switched off";
                 if (built.NeedsFidelity)
                 {
                     string baseName = SanitizeFileName(name) + "__" + unityMatGuid[..8];

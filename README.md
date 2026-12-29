@@ -249,6 +249,7 @@ converts everything else, and names the part in the report at the end (and in
 | Kind | What the scene goes without |
 |---|---|
 | `mesh.leftOut` | The mesh of the object: a builtin shape without a counterpart, an asset that is missing or not readable, or a model that does not have the mesh. The object never shows another mesh in its place |
+| `mesh.hidden` | The picture of the object: it is in the scene, but its renderer is off. Its surface fades out over a long distance in front of other objects, the converter cannot write this fade, and without it the surface would be a wall |
 | `material.leftOut` | The material, because its file is missing or not readable: the mesh keeps the material of its model |
 | `texture.leftOut` | The texture; its material is converted without it |
 | `lodGroup.leftOut` | The record of the LOD group; its meshes are converted |
@@ -285,6 +286,17 @@ via `MeshRenderer.material`.
   project-side surface shaders (see [Surface shaders](#surface-shaders)) with
   the graph constants decoded (panner speeds and their FBX V-flip sign
   correction, fresnel rim cap semantics, premultiplied falls blend).
+- Foliage: a shader with a texture for the leaf (`_Leaf_Texture`) and one for
+  the wood (`_Trunk_Texture`) maps to the bundled surface `foliage.glsl`,
+  whatever its name or guid is. The vertex color selects the side. Colors, their
+  noise over the world, cut-out value (`_Alpha_Clip_Threshold`), sides, normal
+  maps, smoothness and the frost color are converted. Wind, emission and ambient
+  occlusion maps are not.
+- A blended surface with an opacity above 0.5 that fades out over more than 5 m
+  in front of other objects (a fog wall) is switched off and named
+  (`mesh.hidden`). The converter reads the distance from `_Soft_Distance`, or
+  from `_SoftParticlesNearFadeDistance` and `_SoftParticlesFarFadeDistance`. A
+  thinner or shorter one (a haze, a glow) is shown without its fade.
 - Un-mappable custom shaders are counted and left at the FBX default (never
   smeared with wrong guesses); every unique `.mat` is reported per shader
   family in the stats.
@@ -410,8 +422,8 @@ and `tests/volume-drop-reporting.test.mjs`.
 
 ## Surface shaders
 
-Two project-side GLSL surface shaders ship with the package under `shaders/`
-(`water_stylized.glsl`, `waterfall_fx.glsl`). When a converted material needs
+Three project-side GLSL surface shaders ship with the package under `shaders/`
+(`water_stylized.glsl`, `waterfall_fx.glsl`, `foliage.glsl`). When a converted material needs
 one, it is copied next to the generated materials
 (`<project>/assets/Materials_Unity/`) so `surfaceShader: "<name>.glsl"`
 resolves material-dir-local. They land in your project as editable content —

@@ -437,8 +437,9 @@ internal static class Emitter
                 output.Add($"MeshRenderer.material = [path=\"{m.Path}\" guid=\"{m.Guid}\"]");
                 emitted.MaterialsBound++;
             }
-            bool hidden = ctx.MatHide.Contains(ug);
+            bool hidden = ctx.MatHide.TryGetValue(ug, out string? reason);
             if (hidden) emitted.HiddenSkyFx++;
+            if (reason != null) LeftOutParts.Note("mesh.hidden", st.ObjectPath(n.Id), reason);
             return hidden;
         }
 
@@ -484,10 +485,7 @@ internal static class Emitter
             void EmitPrimitive()
             {
                 output.Add($"MeshRenderer.meshPrimitive = {primitive}");
-                // JS discards emitMaterialRef's hidden flag on the primitive
-                // branch (emitMeshCommon(n) with hidden undefined).
-                EmitMaterialRef(n, 0);
-                EmitMeshCommon(n, false);
+                EmitMeshCommon(n, EmitMaterialRef(n, 0));
             }
             if (primitive != null)
             {

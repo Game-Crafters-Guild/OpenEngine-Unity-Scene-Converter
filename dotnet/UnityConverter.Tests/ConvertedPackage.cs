@@ -10,6 +10,7 @@ internal sealed class ConvertedPackage
 {
     public readonly List<string> Report; // `kind: detail`
     public readonly Dictionary<string, string> Entities = []; // name -> the lines of the entity
+    public readonly Dictionary<string, JsonElement> Materials = [];
 
     public ConvertedPackage(string name, string scene)
     {
@@ -25,6 +26,12 @@ internal sealed class ConvertedPackage
             Report = [.. record.GetProperty("dropped").EnumerateArray().Select(d => $"{d.GetProperty("kind").GetString()}: {d.GetProperty("detail").GetString()}")];
             foreach (string block in File.ReadAllText(record.GetProperty("output").GetString()!).Split("[entity ")[1..])
                 Entities[Regex.Match(block, "Name\\.value = \"(.*)\"").Groups[1].Value] = block;
+            string materials = Path.Combine(project, "assets", "Materials_Unity");
+            foreach (string file in Directory.Exists(materials) ? Directory.GetFiles(materials, "*.material") : [])
+            {
+                JsonElement material = JsonDocument.Parse(File.ReadAllText(file)).RootElement;
+                Materials[material.GetProperty("materialName").GetString()!] = material;
+            }
         }
         finally
         {
