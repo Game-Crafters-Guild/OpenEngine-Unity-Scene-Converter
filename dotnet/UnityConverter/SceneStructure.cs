@@ -317,7 +317,7 @@ internal static class SceneStructure
                 SceneNode? node = st.TryGet(nid);
                 if (node == null) continue;
                 node.RendererEnabled = Truthy01(d.Data["m_Enabled"]);
-                node.CastShadows = Truthy01(d.Data["m_CastShadows"]);
+                node.CastMode = AsNum(d.Data["m_CastShadows"], 0);
                 node.ReceiveShadows = Truthy01(d.Data["m_ReceiveShadows"]);
                 if (d.Data["m_Materials"] is YamlList mats && mats.Count > 0)
                 {
@@ -798,7 +798,7 @@ internal static class SceneStructure
                 break;
             case "m_IsActive": node.Active = Truthy01(value); break;
             case "m_Enabled": node.RendererEnabled = Truthy01(value); break;
-            case "m_CastShadows": node.CastShadows = Truthy01(value); break;
+            case "m_CastShadows": node.CastMode = AsNum(value, 0); break;
             case "m_ReceiveShadows": node.ReceiveShadows = Truthy01(value); break;
             default: break;
         }

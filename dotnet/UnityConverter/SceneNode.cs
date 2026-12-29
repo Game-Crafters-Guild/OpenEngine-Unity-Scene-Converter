@@ -33,7 +33,7 @@ internal sealed class SceneNode
     public double MatCount = 1;
     public List<UnityObjectReference?> MaterialRefs = [];
     public IReadOnlyList<string?> MatGuids => MaterialRefs.Select(r => r is { Embedded: false } ? r.Guid : null).ToArray();
-    public bool CastShadows = true;
+    public double CastMode = 1; // Unity's: 0 off, 1 on, 2 two-sided, 3 shadows only
     public bool ReceiveShadows = true;
     public bool RendererEnabled = true;
     public bool Skinned;
@@ -64,7 +64,7 @@ internal sealed class SceneNode
             MeshPrimitive = MeshPrimitive,
             MatCount = MatCount,
             MaterialRefs = [.. MaterialRefs],
-            CastShadows = CastShadows,
+            CastMode = CastMode,
             ReceiveShadows = ReceiveShadows,
             RendererEnabled = RendererEnabled,
             Skinned = Skinned,
