@@ -94,7 +94,7 @@ unity-scene-convert --list-scenes <extracted-pkg-dir | pack.unitypackage>
   object carrying per-scene counts, the honest-drop report, and every file
   the conversion wrote. An entry of the report (`dropped`) has a `kind`, its
   `effect` (`missing`, `changed` or `note`), a `title` for a user, the `count`
-  of parts that it is about, and the `detail`. Missing content comes first. Human diagnostics stay on stderr.
+  of parts that it is about (two objects of one name are two parts), and the `detail`. Missing content comes first. Human diagnostics stay on stderr.
 - `--project` — target engine project dir. Uses
   `<project>/AssetDatabase.assetdb` for mesh resolution (override with
   `--assetdb`) and defaults output to `<project>/assets/<Scene>_unity.scene`.
@@ -254,6 +254,7 @@ converts everything else, and names the part in the report at the end (and in
 |---|---|
 | `mesh.leftOut` | The mesh of the object: a builtin shape without a counterpart, an asset that is missing or not readable, or a model that does not have the mesh. The object never shows another mesh in its place |
 | `mesh.hidden` | The picture of the object: it is in the scene, but its renderer is off. Its surface fades out over a long distance in front of other objects, the converter cannot write this fade, and without it the surface would be a wall |
+| `renderer.embeddedSource` | The picture of the object, because its mesh or a material is stored in the scene or the prefab, not in a file of its own |
 | `material.leftOut` | The material, because its file is missing or not readable: the mesh keeps the material of its model |
 | `texture.leftOut` | The texture; its material is converted without it |
 | `lodGroup.leftOut` | The record of the LOD group; its meshes are converted |
@@ -265,7 +266,7 @@ converts everything else, and names the part in the report at the end (and in
 | `volume.leftOut` | The volume profile, because it is missing or not readable |
 
 Parts with the same reason share a line, which names the first five and counts
-the others. A part of an object that is switched off is not named, because the
+the others. `3 x Wall` stands for three objects of that name in one place. A part of an object that is switched off is not named, because the
 object is not in the scene. A fault of the machine, such as a full disk, still
 stops the run. A reason that starts with "Fault of the converter" is a defect of
 this program: please report it. Guarded by `tests/left-out-parts.test.mjs`,

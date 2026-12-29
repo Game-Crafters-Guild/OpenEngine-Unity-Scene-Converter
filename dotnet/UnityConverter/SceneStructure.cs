@@ -328,7 +328,7 @@ internal static class SceneStructure
             }
             catch (Exception err) when (LeftOutParts.IsBadPart(err))
             {
-                LeftOutParts.Note("prefab.leftOut", $"{assetPath}: {InstanceName(ctx, d)}", LeftOutParts.ReasonOf(err));
+                LeftOutParts.Note("prefab.leftOut", $"{assetPath}: {InstanceName(ctx, d)}", LeftOutParts.ReasonOf(err), $"{assetPath}/{d.Anchor}");
                 st.RemoveNodesFrom(nodeCount);
                 st.LodGroups.RemoveRange(groupCount, st.LodGroups.Count - groupCount);
             }
@@ -847,10 +847,10 @@ internal static class SceneStructure
         string? srcGuidRaw = doc.Data.Map("m_SourcePrefab")?.Str("guid");
         string? srcGuid = srcGuidRaw != null ? Js.ToJsString(srcGuidRaw).ToLowerInvariant() : null;
         if (srcGuid == "") srcGuid = null;
-        string where = $"{ctx.PkgGet(st.SourceGuid)!.AssetPath}: {InstanceName(ctx, doc)}";
+        string assetPath = ctx.PkgGet(st.SourceGuid)!.AssetPath, where = $"{assetPath}: {InstanceName(ctx, doc)}", id = $"{assetPath}/{doc.Anchor}";
         FileStructure? sub = null;
-        if (srcGuid == null) LeftOutParts.Note("prefab.leftOut", where, "the instance names no prefab");
-        else if (stack.Contains(srcGuid)) LeftOutParts.Note("prefab.leftOut", where, "the prefab contains itself");
+        if (srcGuid == null) LeftOutParts.Note("prefab.leftOut", where, "the instance names no prefab", id);
+        else if (stack.Contains(srcGuid)) LeftOutParts.Note("prefab.leftOut", where, "the prefab contains itself", id);
         else sub = LeftOutParts.ConvertOrLeaveOut(ctx, srcGuid, "prefab.leftOut", where, () =>
         {
             if (ctx.PkgGet(srcGuid) == null) throw new InvalidDataException($"the package does not have the prefab {srcGuid}");
@@ -858,7 +858,7 @@ internal static class SceneStructure
             if (built == null || built.RootIds.Count == 0)
                 throw new InvalidDataException($"no object in {ctx.PkgGet(srcGuid)!.AssetPath} can be converted");
             return built;
-        });
+        }, id);
         if (sub == null)
         {
             G.Stats.UnresolvedPrefabSources++;

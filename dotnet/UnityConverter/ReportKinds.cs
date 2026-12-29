@@ -13,7 +13,7 @@ internal static class ReportKinds
         ("terrain.leftOut", "missing", "Terrains"),
         ("prefab.leftOut", "missing", "Prefabs"),
         ("mesh.leftOut", "missing", "Meshes"),
-        ("renderer.embeddedSource", "missing", "Meshes stored in a scene or a prefab"),
+        ("renderer.embeddedSource", "missing", "Meshes and materials stored in a scene or a prefab"),
         ("mesh.hidden", "missing", "Hidden meshes"),
         ("material.leftOut", "missing", "Materials"),
         ("texture.leftOut", "missing", "Textures"),

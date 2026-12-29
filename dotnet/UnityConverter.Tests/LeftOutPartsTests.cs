@@ -49,6 +49,21 @@ public class LeftOutPartsTests
     }
 
     [Fact]
+    public void ObjectsThatShareANameAPathAndAReasonCountAsTheNumberOfThem()
+    {
+        const string stored = "a00000000000000000000000000000f1";
+        var scene = new ConvertedPackage("left-out-parts", "SameNames.unity");
+        Assert.Equal(
+        [
+            "prefab.leftOut: 2 x Assets/Scenes/SameNames.unity: prefab a0000000000000000000000000000006: the package does not have the prefab a0000000000000000000000000000006",
+            "mesh.leftOut: 2 x Wall, Door, Gate, Roof, Stair and 2 more: the package does not have the mesh asset a0000000000000000000000000000007",
+            $"renderer.embeddedSource: 2 x Chest: embedded Mesh {stored}/4300001 v11, embedded Material {stored}/2100001 slot 0; renderer omitted",
+            $"renderer.embeddedSource: Lamp: embedded Material {stored}/2100001 slot 0; renderer omitted",
+        ], scene.Report);
+        Assert.Equal(["missing: Prefabs: 2", "missing: Meshes: 8", "missing: Meshes and materials stored in a scene or a prefab: 3"], scene.Groups);
+    }
+
+    [Fact]
     public void ADamagedVolumeProfileIsNamed()
     {
         var scene = new ConvertedPackage("left-out-parts", "DamagedProfile.unity");

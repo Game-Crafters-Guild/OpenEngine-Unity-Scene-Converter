@@ -54,6 +54,16 @@ test('an entry says what it means for the scene, in words for a user, and how ma
         ['changed: References in prefab files', 3]]);
 });
 
+test('objects that share a name, a path and a reason count as the number of them', () => {
+    const { entries: twins } = convertPackage('left-out-parts', 'SameNames.unity'), stored = 'a00000000000000000000000000000f1';
+    assert.deepEqual(twins.map(({ title, count, detail }) => [title, count, detail]), [
+        ['Prefabs', 2, '2 x Assets/Scenes/SameNames.unity: prefab a0000000000000000000000000000006: the package does not have the prefab a0000000000000000000000000000006'],
+        ['Meshes', 8, '2 x Wall, Door, Gate, Roof, Stair and 2 more: the package does not have the mesh asset a0000000000000000000000000000007'],
+        ['Meshes and materials stored in a scene or a prefab', 2, `2 x Chest: embedded Mesh ${stored}/4300001 v11, embedded Material ${stored}/2100001 slot 0; renderer omitted`],
+        ['Meshes and materials stored in a scene or a prefab', 1, `Lamp: embedded Material ${stored}/2100001 slot 0; renderer omitted`],
+    ]);
+});
+
 test('both ports have the same kinds, and each kind that they report is one of them', () => {
     const read = file => fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
     const kinds = [...read('src/convert.js').matchAll(/^    '([^']+)': \['(missing|changed|note)', '([^']+)'\],$/gm)].map(m => m.slice(1));
@@ -61,8 +71,9 @@ test('both ports have the same kinds, and each kind that they report is one of t
     const folder = 'dotnet/UnityConverter/', csharp = fs.readdirSync(new URL(`../${folder}`, import.meta.url))
         .filter(file => file.endsWith('.cs') && file !== 'ShaderGraphCli.cs').map(file => read(folder + file));
     const used = [read('src/convert.js'), ...csharp].flatMap(text => [
-        ...text.matchAll(/(?:note(?:Dropped|LeftOut)|NoteDropped|LeftOutParts\.Note|Problems\.Add\()\(["']([^"']+)["']/g),
-        ...text.matchAll(/kind: '([^']+)', reason|["']([a-zA-Z]+\.leftOut)["']/g)].map(m => m[1] ?? m[2]));
+        ...text.matchAll(/(?:note(?:Dropped|LeftOut)|NoteDropped|LeftOutParts\.Note|Problems\.Add\(|[ .][lL]eaveOut)\(["']([^"']+)["']/g),
+        ...text.matchAll(/onvertOrLeaveOut\(ctx,[^;]*?["']([\w.]+)["']/g),
+        ...text.matchAll(/kind: '([^']+)', reason/g)].map(m => m[1]));
     assert.deepEqual([...new Set(used)].sort(), kinds.map(k => k[0]).sort());
 });
 

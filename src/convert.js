@@ -215,7 +215,7 @@ const kReportKinds = {
     'terrain.leftOut': ['missing', 'Terrains'],
     'prefab.leftOut': ['missing', 'Prefabs'],
     'mesh.leftOut': ['missing', 'Meshes'],
-    'renderer.embeddedSource': ['missing', 'Meshes stored in a scene or a prefab'],
+    'renderer.embeddedSource': ['missing', 'Meshes and materials stored in a scene or a prefab'],
     'mesh.hidden': ['missing', 'Hidden meshes'],
     'material.leftOut': ['missing', 'Materials'],
     'texture.leftOut': ['missing', 'Textures'],
@@ -234,7 +234,10 @@ const kReportKinds = {
 // The entries of the report, each line once: missing content first, then changed content, then notes.
 function reportEntries() {
     const linesByKind = new Map(Object.keys(kReportKinds).map(kind => [kind, new Map()]));
-    for (const { kind, detail, count } of droppedSettings) linesByKind.get(kind).set(detail, count);
+    for (const { kind, detail, count } of droppedSettings) {
+        if (!linesByKind.has(kind)) throw new Error(`kReportKinds has no line for the kind ${kind}`);
+        linesByKind.get(kind).set(detail, count);
+    }
     return [...linesByKind].flatMap(([kind, lines]) => [...lines.keys()].sort().map(detail => {
         const [effect, title] = kReportKinds[kind];
         return { kind, effect, title, count: lines.get(detail), detail };
@@ -243,17 +246,21 @@ function reportEntries() {
 
 // Parts of the source that the scene goes without, because they cannot be converted. One bad part never stops the
 // scene: it is left out, and the report names it by its path with the reason. Parts with one reason share a line.
-const leftOutParts = new Map(); // JSON [kind, reason] -> paths
-function noteLeftOut(kind, where, reason) {
+// Several objects can have one path, so an object is counted by its `id`, once for each reason.
+const leftOutParts = new Map(); // JSON [kind, reason] -> Map of the id of a part -> its path
+function noteLeftOut(kind, where, reason, id = where) {
     const key = JSON.stringify([kind, reason]);
-    if (!leftOutParts.has(key)) leftOutParts.set(key, new Set());
-    leftOutParts.get(key).add(where);
+    if (!leftOutParts.has(key)) leftOutParts.set(key, new Map());
+    leftOutParts.get(key).set(id, where);
 }
 function reportLeftOutParts(verbose) {
     const kNamedPaths = 5;
-    for (const [key, paths] of leftOutParts) {
-        const [kind, reason] = JSON.parse(key), named = [...paths].slice(0, kNamedPaths).join(', ');
-        noteDropped(kind, `${named}${paths.size > kNamedPaths ? ` and ${paths.size - kNamedPaths} more` : ''}: ${reason}`, verbose, paths.size);
+    for (const [key, parts] of leftOutParts) {
+        const [kind, reason] = JSON.parse(key), partsByPath = new Map();
+        for (const where of parts.values()) partsByPath.set(where, (partsByPath.get(where) ?? 0) + 1);
+        const named = [...partsByPath].slice(0, kNamedPaths), more = named.reduce((rest, [, count]) => rest - count, parts.size);
+        const names = named.map(([where, count]) => count > 1 ? `${count} x ${where}` : where).join(', ');
+        noteDropped(kind, `${names}${more ? ` and ${more} more` : ''}: ${reason}`, verbose, parts.size);
     }
     leftOutParts.clear();
 }
@@ -284,13 +291,13 @@ function copyAsset(entry, dest) {
 
 // Converts an asset, or returns null and names `where` in the report. The reason is kept: the next object or scene
 // that uses the asset is named too, and nothing reads the asset again.
-function convertOrLeaveOut(ctx, asset, kind, where, convert) {
+function convertOrLeaveOut(ctx, asset, kind, where, convert, id = where) {
     const broken = ctx.brokenAssets ||= new Map();
     if (!broken.has(asset)) {
         try { return convert(); }
         catch (err) { broken.set(asset, reasonOf(err)); }
     }
-    noteLeftOut(kind, where, broken.get(asset));
+    noteLeftOut(kind, where, broken.get(asset), id);
     return null;
 }
 
@@ -1248,7 +1255,7 @@ function buildFileStructure(ctx, unityGuid, stack) {
         try {
             expandPrefabInstance(ctx, st, d, [...stack, unityGuid], strippedByInstance.get(d.anchor));
         } catch (err) {
-            noteLeftOut('prefab.leftOut', `${assetPath}: ${instanceName(ctx, d)}`, reasonOf(err));
+            noteLeftOut('prefab.leftOut', `${assetPath}: ${instanceName(ctx, d)}`, reasonOf(err), `${assetPath}/${d.anchor}`);
             for (const id of [...st.nodes.keys()].slice(nodeCount)) st.nodes.delete(id);
             st.lodGroups.length = groupCount;
         }
@@ -1645,16 +1652,16 @@ function applyRemovals(st, sub, map, groupClones, mod, instanceId, leaveOverride
 function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
     const mod = doc.data.m_Modification || {}, modifications = listOf(mod.m_Modifications);
     const srcGuid = doc.data.m_SourcePrefab && String(doc.data.m_SourcePrefab.guid || '').toLowerCase();
-    const where = `${ctx.pkg.get(st.sourceGuid).assetPath}: ${instanceName(ctx, doc)}`;
+    const { assetPath } = ctx.pkg.get(st.sourceGuid), where = `${assetPath}: ${instanceName(ctx, doc)}`, id = `${assetPath}/${doc.anchor}`;
     let sub = null;
-    if (!srcGuid) noteLeftOut('prefab.leftOut', where, 'the instance names no prefab');
-    else if (stack.includes(srcGuid)) noteLeftOut('prefab.leftOut', where, 'the prefab contains itself');
+    if (!srcGuid) noteLeftOut('prefab.leftOut', where, 'the instance names no prefab', id);
+    else if (stack.includes(srcGuid)) noteLeftOut('prefab.leftOut', where, 'the prefab contains itself', id);
     else sub = convertOrLeaveOut(ctx, srcGuid, 'prefab.leftOut', where, () => {
         if (!ctx.pkg.has(srcGuid)) throw new Error(`the package does not have the prefab ${srcGuid}`);
         const built = buildFileStructure(ctx, srcGuid, stack);
         if (!built?.rootIds.length) throw new Error(`no object in ${ctx.pkg.get(srcGuid).assetPath} can be converted`);
         return built;
-    });
+    }, id);
     if (!sub) { stats.unresolvedPrefabSources++; return; }
     lodSource.recordStructuralOperations(st, sub, doc);
     if (sub.rootIds.length !== 1) {
@@ -2158,19 +2165,20 @@ function emitScene(ctx, st, sceneName) {
     const reportProblems = (nid) => {
         const n = st.nodes.get(nid);
         if (!n.active) return;
-        for (const { kind, reason } of n.problems) noteLeftOut(kind, objectPath(st, nid), reason);
-        if (n.terrainEnabled) noteLeftOut('terrain.leftOut', objectPath(st, nid), 'a terrain is not converted, so its ground is missing, with the trees and details on it, if it has any');
+        const leaveOut = (kind, reason) => noteLeftOut(kind, objectPath(st, nid), reason, nid);
+        for (const { kind, reason } of n.problems) leaveOut(kind, reason);
+        if (n.terrainEnabled) leaveOut('terrain.leftOut', 'a terrain is not converted, so its ground is missing, with the trees and details on it, if it has any');
+        const stored = lodSource.unsupportedBindings(n);
+        if (stored.length) leaveOut('renderer.embeddedSource', `${stored.join(', ')}; renderer omitted`);
         n.children.forEach(reportProblems);
     };
     st.rootIds.forEach(reportProblems);
-    for (const node of st.nodes.values()) for (const reason of lodSource.unsupportedBindings(node))
-        noteDropped('renderer.embeddedSource', `${node.name}: ${reason}; renderer omitted`, ctx.verbose);
     const hasMesh = (n) => !lodSource.unsupportedBindings(n).length && ((n.meshRef?.guid && !n.skinned && !n.nonStaticFbx) || n.meshPrimitive);
     // The asset of an object's mesh and the name of the mesh in it. Null when one is missing, and the report names the object.
     const meshOf = (n) => {
         const { guid, fileID } = n.meshRef, where = objectPath(st, n.id);
-        const ref = meshAssetOrLeaveOut(ctx, n.meshRef, where);
-        const name = ref && (ref.meshName ?? convertOrLeaveOut(ctx, `${guid}/${fileID}/${n.meshName}`, 'mesh.leftOut', where, () => modelMeshName(ctx, n.meshRef, n.meshName)));
+        const ref = meshAssetOrLeaveOut(ctx, n.meshRef, where, n.id);
+        const name = ref && (ref.meshName ?? convertOrLeaveOut(ctx, `${guid}/${fileID}/${n.meshName}`, 'mesh.leftOut', where, () => modelMeshName(ctx, n.meshRef, n.meshName), n.id));
         return ref && name !== null ? { ref, name } : null;
     };
     const isOn = (n) => n.active && (!n.father || isOn(st.nodes.get(n.father)));
@@ -2182,7 +2190,7 @@ function emitScene(ctx, st, sceneName) {
     const isMeshNode = (n) => hasMesh(n) && !laterLevels.has(n);
     for (const n of st.nodes.values())
         if (unlikeFirst.has(n) || (lodSource.hasOtherMaterial(Object.values(n.laterLevelMaterials), [n]) && isMeshNode(n) && isShown(n)))
-            noteLeftOut('lodGroup.levelMaterial', objectPath(st, n.id), 'A later level has a material of its own, and the engine draws it with the material of the first level');
+            noteLeftOut('lodGroup.levelMaterial', objectPath(st, n.id), 'A later level has a material of its own, and the engine draws it with the material of the first level', n.id);
     const keep = (nid) => {
         if (keepCache.has(nid)) return keepCache.get(nid);
         const n = st.nodes.get(nid);
@@ -2451,14 +2459,15 @@ function emitScene(ctx, st, sceneName) {
     const emitMaterialRef = (n, slot) => {
         const ug = remapPropWaterSubmesh(n, materialGuidAt(n, slot));
         if (!ug || ug === n.meshRef?.guid) return false; // the mesh has the materials of its own model
-        const m = convertOrLeaveOut(ctx, ug, 'material.leftOut', ctx.pkg.get(ug)?.assetPath ?? objectPath(st, n.id), () => resolveMaterial(ctx, ug));
+        const file = ctx.pkg.get(ug)?.assetPath;
+        const m = convertOrLeaveOut(ctx, ug, 'material.leftOut', file ?? objectPath(st, n.id), () => resolveMaterial(ctx, ug), file ?? n.id);
         if (m) {
             out.push(`MeshRenderer.material = [path="${m.path}" guid="${m.guid}"]`);
             emitted.materialsBound++;
         }
         const hidden = ctx.matHide.has(ug);
         if (hidden) emitted.hiddenSkyFx++;
-        if (ctx.matHide.get(ug)) noteLeftOut('mesh.hidden', objectPath(st, n.id), ctx.matHide.get(ug));
+        if (ctx.matHide.get(ug)) noteLeftOut('mesh.hidden', objectPath(st, n.id), ctx.matHide.get(ug), n.id);
         return hidden;
     };
 
@@ -2916,7 +2925,7 @@ function objectPath(st, nid) {
     return names.join('/');
 }
 
-function meshAssetOrLeaveOut(ctx, source, where) {
+function meshAssetOrLeaveOut(ctx, source, where, id) {
     const entry = ctx.pkg.get(source.guid);
     return convertOrLeaveOut(ctx, `${source.guid}/${source.fileID}`, 'mesh.leftOut', where, () => {
         let ref = null;
@@ -2926,7 +2935,7 @@ function meshAssetOrLeaveOut(ctx, source, where) {
         if (!ref && !entry) throw new Error(`the package does not have the mesh asset ${source.guid}`);
         if (!ref && ctx.modelSeedDir) throw new Error(`${entry.assetPath}: the path of the model is not valid`);
         return ref;
-    });
+    }, id);
 }
 
 // The import of the engine puts the levels "<name>_LOD<n>" of a mesh into one mesh "<name>". Where it leaves them apart,
