@@ -63,6 +63,7 @@ internal static class Emitter
     //   Custom (3)    -> Filmic: the nearest filmic look; the toe/shoulder curve is dropped
     //   External (4)  -> Neutral, the LUT dropped: the converter does not carry it
     // No active override (or no mode override) is Unity's None.
+    private const int kPlaneSize = 10; // units of the source plane along X and Z; the engine's plane is 1 x 1
     private const double kTonemappingModeNone = 0, kTonemappingModeNeutral = 1, kTonemappingModeAces = 2,
         kTonemappingModeCustom = 3, kTonemappingModeExternal = 4;
 
@@ -449,6 +450,9 @@ internal static class Emitter
                 rot = EmitDirectionalQuat(w.Rot);
                 parentAttr = "";
             }
+            // The size of a plane goes into the scale of its object, or into an entity of its own when objects are below it.
+            bool isPlaneApart = n.MeshPrimitive == "Plane" && n.Children.Any(Keep);
+            if (n.MeshPrimitive == "Plane" && !isPlaneApart) scale = [scale[0] * kPlaneSize, scale[1], scale[2] * kPlaneSize];
             output.Add($"[entity id=\"{eid}\"{parentAttr}]");
             output.Add($"Name.value = \"{SanitizeName(n.Name.Length > 0 ? n.Name : "Unnamed")}\"");
             output.Add($"Transform.position = {Fmt3(pos)}");
@@ -459,14 +463,18 @@ internal static class Emitter
             bool wasMesh = false;
             AssetRef? meshRef = null;
             string? meshBase = null;
-            if (n.MeshPrimitive != null)
+            void EmitPrimitive()
             {
                 output.Add($"MeshRenderer.meshPrimitive = {n.MeshPrimitive}");
                 // JS discards emitMaterialRef's hidden flag on the primitive
                 // branch (emitMeshCommon(n) with hidden undefined).
                 EmitMaterialRef(n, 0);
                 EmitMeshCommon(n, false);
-                wasMesh = true;
+            }
+            if (n.MeshPrimitive != null)
+            {
+                if (!isPlaneApart) EmitPrimitive();
+                wasMesh = !isPlaneApart;
             }
             else if (IsMeshNode(n))
             {
@@ -546,6 +554,18 @@ internal static class Emitter
             if (wasMesh) emitted.MeshEntities++;
             else emitted.GroupEntities++;
             output.Add("");
+            if (isPlaneApart)
+            {
+                output.Add($"[entity id=\"e_{++idCounter}\" parent=\"{eid}\"]");
+                output.Add($"Name.value = \"{SanitizeName(n.Name.Length > 0 ? n.Name : "Unnamed")} [plane]\"");
+                output.Add("Transform.position = (0, 0, 0)");
+                output.Add("Transform.rotation = (0, 0, 0, 1)");
+                output.Add($"Transform.scale = ({kPlaneSize}, 1, {kPlaneSize})");
+                EmitPrimitive();
+                output.Add("");
+                emitted.Entities++;
+                emitted.MeshEntities++;
+            }
             if (meshRef != null && meshBase != null)
             {
                 for (int k = 1; k < (meshRef.PartCount ?? n.MatCount); ++k)
