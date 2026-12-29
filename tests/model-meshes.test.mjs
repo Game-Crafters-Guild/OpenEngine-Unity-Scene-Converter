@@ -31,7 +31,7 @@ test('one level of a group is converted, by the name that the engine gives to a 
 });
 
 test('the levels of an object change at about the heights of the source, also when an instance changes a height', () => {
-    // The engine changes them at 0.5 and 0.2 of the picture, the source at 0.125 and 0.05: two steps of log2 later.
+    // The engine changes them at 0.5 and 0.2 of the picture, the source at 0.125 and 0.05: two steps of log2 later, less 0.5 for the sphere.
     assert.match(entities.get('Trunk near'), /^LODGroup\.bias = 1\.5$/m);
     for (const name of ['Trunk of all', 'Leaves near', 'Alone']) assert.doesNotMatch(entities.get(name), /LODGroup/);
 });

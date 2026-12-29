@@ -44,7 +44,7 @@ public class ModelMeshTests
     public void TheLevelsOfAnObjectChangeAtAboutTheHeightsOfTheSource()
     {
         var scene = new ConvertedPackage("model-meshes", "ModelMeshes.unity");
-        // The engine changes them at 0.5 and 0.2 of the picture, the source at 0.125 and 0.05: two steps of log2 later.
+        // The engine changes them at 0.5 and 0.2 of the picture, the source at 0.125 and 0.05: two steps of log2 later, less 0.5 for the sphere.
         Assert.Contains("LODGroup.bias = 1.5\n", scene.Entities["Trunk near"]);
         foreach (string name in new[] { "Trunk of all", "Leaves near", "Alone" }) Assert.DoesNotContain("LODGroup", scene.Entities[name]);
     }
