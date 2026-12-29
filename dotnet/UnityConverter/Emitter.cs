@@ -475,7 +475,7 @@ internal static class Emitter
                 if (refAsset != null)
                 {
                     output.Add($"MeshRenderer.meshAsset = [path=\"{refAsset.Path}\" guid=\"{refAsset.Guid}\"]");
-                    string mn = refAsset.MeshName ?? MeshMatchName(n.Name);
+                    string mn = refAsset.MeshName ?? MeshMatchName(n.MeshName);
                     double partCount = refAsset.PartCount ?? n.MatCount;
                     if (refAsset.MeshName != null && Enumerable.Range(0, (int)partCount).Any(i => string.IsNullOrEmpty(n.GetMatGuid(i))))
                         G.NoteDropped("mesh.defaultMaterials", $"{n.MeshRef.Guid}/{n.MeshRef.FileId}: inherited renderer defaults unavailable; unassigned slots retain GLB placeholders", ctx.Verbose);

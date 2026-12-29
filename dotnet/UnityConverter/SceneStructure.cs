@@ -24,6 +24,7 @@ internal static class SceneStructure
     internal static void AssignMeshReference(SceneNode node, YamlMap? reference, FileStructure? scope = null)
     {
         node.MeshRef = null;
+        node.MeshName = null;
         node.MeshPrimitive = null;
         node.NonStaticFbx = false;
         string fileId = OrDefaultString(reference?["fileID"], "0");
@@ -155,6 +156,7 @@ internal static class SceneStructure
             string stem = Js.PathBasename(assetPath, Js.PathExtname(assetPath));
             SceneNode root = SceneNode.Make(stem);
             root.MeshRef = new UnityObjectReference(unityGuid, null);
+            root.MeshName = stem;
             root.NonStaticFbx = !kSmStemRe.IsMatch(stem);
             var fbxSt = new FileStructure { IsFbx = true, SourceGuid = unityGuid };
             fbxSt.Add(root);
@@ -172,12 +174,14 @@ internal static class SceneStructure
                     FbxScanner.MeshNode rootScan = scan.FirstOrDefault(n => n.Name == stem)
                         ?? scan.FirstOrDefault(n => n.Parent == null)
                         ?? scan[0];
+                    root.MeshName = rootScan.Name;
                     parts.Add(new ModelPart(rootScan.Name, root.Id, IsBody: true, HasParts: false));
                     foreach (FbxScanner.MeshNode sn in scan)
                     {
                         if (sn == rootScan || FbxScanner.kFbxAuxNodeRe.IsMatch(sn.Name)) continue;
                         SceneNode child = SceneNode.Make(sn.Name);
                         child.MeshRef = new UnityObjectReference(unityGuid, null);
+                        child.MeshName = sn.Name;
                         child.NonStaticFbx = false;
                         child.Pos =
                         [
@@ -498,6 +502,7 @@ internal static class SceneStructure
             var sorted = node.Children.OrderBy(id => st.Get(id).Order).ToList();
             node.Children.Clear();
             node.Children.AddRange(sorted);
+            node.MeshName ??= node.Name;
         }
 
         ctx.StructureCache[unityGuid] = st;

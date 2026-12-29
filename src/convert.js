@@ -319,6 +319,7 @@ function makeNode(name) {
         father: null,         // node id
         children: [],
         meshRef: null,        // source {guid, fileID}; fileID is always a string
+        meshName: null,       // the name of the mesh in its model; a later change of the name of the object leaves it
         meshPrimitive: null,  // engine primitive name for Unity builtin meshes
         matCount: 1,          // material-part count; >1 => FBX loader split the mesh
                               // into <base>_0.._N-1 submeshes (one per material)
@@ -343,6 +344,7 @@ function cloneNode(n) {
 
 function assignMeshReference(node, reference, st) {
     node.meshRef = null;
+    node.meshName = null;
     node.meshPrimitive = null;
     node.nonStaticFbx = false;
     if (!reference || String(reference.fileID || '0') === '0') return;
@@ -1036,6 +1038,7 @@ function buildFileStructure(ctx, unityGuid, stack) {
         const stem = path.basename(assetPath, path.extname(assetPath));
         const root = makeNode(stem);
         root.meshRef = { guid: unityGuid, fileID: null };
+        root.meshName = stem;
         // Synty convention: SM_* = static mesh; anything else (Chr_, SK_,
         // FX_ ...) is character/FX content — out of scope for v1.
         root.nonStaticFbx = !/^sm_/i.test(stem);
@@ -1070,11 +1073,13 @@ function buildFileStructure(ctx, unityGuid, stack) {
             if (scan?.length) {
                 const rootScan = scan.find(n => n.name === stem)
                     || scan.find(n => n.parent === null) || scan[0];
+                root.meshName = rootScan.name;
                 parts.push({ name: rootScan.name, nodeId: root.id, isBody: true });
                 for (const sn of scan) {
                     if (sn === rootScan || kFbxAuxNodeRe.test(sn.name)) continue;
                     const child = makeNode(sn.name);
                     child.meshRef = { guid: unityGuid, fileID: null };
+                    child.meshName = sn.name;
                     child.nonStaticFbx = false;
                     child.pos = [
                         -(sn.offset[0] - rootScan.offset[0]),
@@ -1325,8 +1330,10 @@ function buildFileStructure(ctx, unityGuid, stack) {
         else st.nodes.get(node.father).children.push(node.id);
     }
     st.rootIds.sort((a, b) => st.nodes.get(a).order - st.nodes.get(b).order);
-    for (const node of st.nodes.values())
+    for (const node of st.nodes.values()) {
         node.children.sort((a, b) => st.nodes.get(a).order - st.nodes.get(b).order);
+        node.meshName ??= node.name;
+    }
 
     ctx.structureCache.set(unityGuid, st);
     return st;
@@ -1578,7 +1585,7 @@ function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
         if (m?.propertyPath !== 'm_Mesh' || groupState.handled.has(m)) continue;
         const target = m.target;
         if (!target || String(target.guid || '').toLowerCase() !== srcGuid) {
-            leaveOverrideOut(`Mesh override target ${target?.guid ?? 'no guid'}/${target?.fileID ?? 'no id'} is outside the prefab`);
+            leaveOverrideOut(`Mesh override target ${target?.guid ?? 'no guid'}/${lodSource.idText(target)} is outside the prefab`);
             continue;
         }
         // A mesh collider (64), a skinned renderer (137), and a particle renderer (199) are not converted.
@@ -1588,10 +1595,10 @@ function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
         let node = nodeId && type === '33' ? st.nodes.get(map.get(nodeId)) : null;
         if (!node && isSingleModel(sub) && !findDocument(sub, target.fileID)) node = rootClone;
         if (!node) {
-            leaveOverrideOut(`Unresolved MeshFilter override ${target.fileID ?? 'no id'}, so the mesh of the prefab stays`);
+            leaveOverrideOut(`Unresolved MeshFilter override ${lodSource.idText(target)}, so the mesh of the prefab stays`);
         } else if (!m.objectReference || m.objectReference.fileID === undefined) {
             removeMesh(node);
-            node.problems.push({ kind: 'mesh.leftOut', reason: `Missing MeshFilter objectReference ${target.fileID ?? 'no id'}` });
+            node.problems.push({ kind: 'mesh.leftOut', reason: `Missing MeshFilter objectReference ${lodSource.idText(target)}` });
         } else {
             bindMesh(node, m.objectReference, st);
         }
@@ -2110,9 +2117,9 @@ function emitScene(ctx, st, sceneName) {
                 // Bind the specific submesh by source-node name. Unity references
                 // meshes by fileID (which we cannot map to a submesh index), so
                 // multi-submesh models would otherwise all render submesh 0. The
-                // node name equals the engine's Mesh.Name; single-mesh models
-                // ignore it, so it is safe to always emit.
-                const mn = ref.meshName || meshMatchName(n.name);
+                // name of the source node equals the engine's Mesh.Name; single-mesh
+                // models ignore it, so it is safe to always emit.
+                const mn = ref.meshName || meshMatchName(n.meshName);
                 const partCount = ref.partCount ?? n.matCount;
                 if (ref.meshName && Array.from({ length: partCount }, (_, i) => materialGuidAt(n, i)).some(g => !g))
                     noteDropped('mesh.defaultMaterials', `${n.meshRef.guid}/${n.meshRef.fileID}: inherited renderer defaults unavailable; unassigned slots retain GLB placeholders`, ctx.verbose);

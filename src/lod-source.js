@@ -13,9 +13,15 @@ function indexDocuments(docs) {
     return index;
 }
 
+// The id of a reference for a report.
+function idText(reference) {
+    const id = reference?.fileID;
+    return id === undefined || id === null || typeof id === 'object' ? 'no id' : String(id);
+}
+
 function sourceReference(raw, scope, documents, expectedClass) {
     if (!raw || String(raw.fileID) === '0') return null;
-    const fileID = String(raw.fileID ?? 'no id'), guid = String(raw.guid || scope).toLowerCase();
+    const fileID = idText(raw), guid = String(raw.guid || scope).toLowerCase();
     if (!/^-?\d+$/.test(fileID) || !/^[0-9a-f]{32}$/.test(guid))
         throw new Error(`Invalid source reference ${guid}/${fileID}`);
     const ref = { guid, fileID };
@@ -82,7 +88,7 @@ function readGroup(st, doc, ownerNodeId) {
                     const ref = member?.renderer;
                     const nodeId = ref && !ref.guid && st.anchorToNode.get(ref.fileID);
                     if (!nodeId || !['23', '137'].includes(st.anchorTypes.get(ref.fileID)))
-                        throw new Error(`Unresolved LODGroup renderer ${st.sourceGuid}/${ref?.fileID ?? 'no id'}`);
+                        throw new Error(`Unresolved LODGroup renderer ${st.sourceGuid}/${idText(ref)}`);
                     return { source: { guid: st.sourceGuid, fileID: ref.fileID }, nodeId };
                 }),
             };
@@ -121,7 +127,7 @@ function cloneGroups(st, sub, map, instanceId, modifications) {
         const group = target && sub.anchorToLodGroup.get(target.fileID);
         if (!group) {
             if (mod?.propertyPath?.startsWith('m_LODs') || ['m_Size', 'm_FadeMode', 'm_AnimateCrossFading', 'm_LastLODIsBillboard'].includes(mod?.propertyPath) || mod?.propertyPath?.startsWith('m_LocalReferencePoint')) {
-                problems.push(`Unresolved LODGroup override ${target?.fileID ?? 'no id'}`);
+                problems.push(`Unresolved LODGroup override ${idText(target)}`);
                 handled.add(mod);
             }
             continue;
@@ -165,4 +171,4 @@ function summarize(st) {
     }));
 }
 
-module.exports = { indexDocuments, sourceReference, readGroups, cloneGroups, recordStructuralOperations, unsupportedBindings, summarize };
+module.exports = { indexDocuments, idText, sourceReference, readGroups, cloneGroups, recordStructuralOperations, unsupportedBindings, summarize };
