@@ -16,7 +16,7 @@ function fixture(t, entries = nestedScene()) {
     for (const [guid,e] of Object.entries(entries)) put(guid,path.basename(e.pathname),e.asset);
     const context = () => ({pkg:buildPackageIndex(path.join(root,'pkg')),structureCache:new Map(),verbose:false,
         materialCache:new Map([[G.matA,{guid:'a',path:'Materials/A.material'}],[G.matB,{guid:'b',path:'Materials/B.material'}]]),
-        matHide:new Set(),outputs:[],outputSet:new Set(),projectDir:path.join(root,'project'),modelSeedDir:path.join(root,'project','Models')});
+        matHide:new Map(),outputs:[],outputSet:new Set(),projectDir:path.join(root,'project'),modelSeedDir:path.join(root,'project','Models')});
     const build = (guid = G.base, ctx = context()) => buildFileStructure(ctx,guid,[]);
     return {root,put,context,build};
 }

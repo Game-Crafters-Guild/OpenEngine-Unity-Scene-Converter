@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  m_Name: Shrub
+  m_Shader: {fileID: 4800000, guid: f0000000000000000000000000000040, type: 3}
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _Leaf_Texture:
+        m_Texture: {fileID: 2800000, guid: f0000000000000000000000000000020, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Trunk_Texture:
+        m_Texture: {fileID: 2800000, guid: f0000000000000000000000000000021, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _Use_Color_Noise: 0
+    - _Leaf_Flat_Color: 1
+    - _Trunk_Flat_Color_Switch: 1
+    - _Cull: 2
+    - _Enable_Frosting: 1
+    - _Frosting_Height: 2
+    - _Frosting_Falloff: 3
+    - _Enable_Emission: 1
+    m_Colors:
+    - _Leaf_Base_Color: {r: 0, g: 1, b: 0, a: 0}
+    - _Trunk_Base_Color: {r: 1, g: 0, b: 0, a: 0}
+    - _Trunk_Noise_Color: {r: 0, g: 0, b: 1, a: 0}
+    - _Frosting_Color: {r: 1, g: 1, b: 1, a: 0}

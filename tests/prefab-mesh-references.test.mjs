@@ -120,7 +120,7 @@ function fixture(t) {
         modelSeedDir:path.join(dir,'project','assets','Models_Unity'),projectDir:path.join(dir,'project'),
         matOutDir:path.join(dir,'project','assets','Materials_Unity'),
         materialCache:new Map([[G.matA,{path:'Materials/A.material',guid:'a'}],[G.matB,{path:'Materials/B.material',guid:'b'}]]),
-        matHide:new Set(),verbose:false,renderSettings:null,volumeOverrides:null,outputSet:new Set(),outputs:[]});
+        matHide:new Map(),verbose:false,renderSettings:null,volumeOverrides:null,outputSet:new Set(),outputs:[]});
     return{dir,put,ctx};
 }
 const replacement = `{fileID: 4300001, guid: ${G.meshB}, type: 2}`;

@@ -58,6 +58,7 @@ function urpInfo({ keywords = [], renderType = 'Opaque', texEnvs = {}, texST = {
         shaderGuid: kUrpLitGuid,
         keywords: new Set(keywords),
         renderType,
+        texSlots: new Set(Object.keys(texEnvs)),
         texEnvs,
         texST,
         floats,

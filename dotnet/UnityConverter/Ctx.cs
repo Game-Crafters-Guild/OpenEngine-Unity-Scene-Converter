@@ -60,7 +60,7 @@ internal sealed class Ctx
     public readonly Dictionary<string, AssetRef?> MaterialCache = [];
     public readonly Dictionary<string, string> BrokenAssets = []; // asset -> the reason why it cannot be converted
     public readonly Dictionary<UnityObjectReference, AssetRef> SerializedMeshes = [];
-    public readonly HashSet<string> MatHide = [];
+    public readonly Dictionary<string, string?> MatHide = []; // materials whose meshes must not render -> the reason, null for the sky and its effects
     public RenderSettingsInfo? RenderSettings;
     public JsonObj? VolumeOverrides;
     public string? MatOutDir;

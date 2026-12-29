@@ -446,7 +446,7 @@ internal static class ConvertCli
         G.Log($"entities emitted:          {emitted.Entities} ({emitted.MeshEntities} mesh, {emitted.GroupEntities} group)");
         G.Log($"extra material-part ents:  {emitted.MaterialParts} (siblings for multi-material meshes)");
         G.Log($"material refs bound:       {emitted.MaterialsBound}");
-        G.Log($"sky/FX meshes hidden:      {emitted.HiddenSkyFx} (hideMesh families: engine owns sky / unmappable FX)");
+        G.Log($"sky/FX meshes hidden:      {emitted.HiddenSkyFx} (engine owns sky / unmappable FX / fade without a counterpart)");
         G.Log($".material assets generated:{ctx.MatStats.Generated} (skipped plain: {ctx.MatStats.SkippedPlain}, unresolved .mat: {ctx.MatStats.UnresolvedMat})");
         G.Log($"material textures resolved:{ctx.MatStats.TexResolved} (ktx2-encoded: {ctx.MatStats.TexEncoded}, copied-in: {ctx.MatStats.TexCopied}, unresolved: {ctx.MatStats.TexUnresolved})");
 
