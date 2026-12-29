@@ -325,6 +325,15 @@ internal static class Emitter
         var keepCache = new Dictionary<string, bool>();
         foreach (LodSourceGroup group in st.LodGroups)
             G.NoteDropped("lodGroup.runtimeSelection", $"{group.Source.Guid}/{group.Source.FileId}: source records retained; renderer-group selection is unsupported{(group.UnsupportedOverrides.Count > 0 ? "; effective LOD overrides are unresolved" : "")}", ctx.Verbose);
+        // An object that is switched off is not in the scene, so nothing is missing there.
+        void ReportProblems(string nid)
+        {
+            SceneNode n = st.Get(nid);
+            if (!n.Active) return;
+            foreach ((string kind, string reason) in n.Problems) LeftOutParts.Note(kind, st.ObjectPath(nid), reason);
+            foreach (string c in n.Children) ReportProblems(c);
+        }
+        foreach (string r in st.RootIds) ReportProblems(r);
         foreach (SceneNode node in st.Nodes()) foreach (string reason in LodSource.UnsupportedBindings(node))
             G.NoteDropped("renderer.embeddedSource", $"{node.Name}: {reason}; renderer omitted", ctx.Verbose);
         bool IsMeshNode(SceneNode n) => LodSource.UnsupportedBindings(n).Count == 0 && ((n.MeshRef != null && !n.Skinned && !n.NonStaticFbx) || n.MeshPrimitive != null);
@@ -403,7 +412,8 @@ internal static class Emitter
         {
             string? ug = Materials.RemapPropWaterSubmesh(n, n.GetMatGuid(slot));
             if (ug == null) return false;
-            AssetRef? m = Materials.ResolveMaterial(ctx, ug);
+            AssetRef? m = LeftOutParts.ConvertOrLeaveOut(ctx, ug, "material.leftOut", ctx.PkgGet(ug)?.AssetPath ?? ug,
+                () => Materials.ResolveMaterial(ctx, ug));
             if (m != null)
             {
                 output.Add($"MeshRenderer.material = [path=\"{m.Path}\" guid=\"{m.Guid}\"]");
@@ -461,7 +471,7 @@ internal static class Emitter
             else if (IsMeshNode(n))
             {
                 emitted.UniqueFbx.Add(n.MeshRef!.Guid);
-                AssetRef? refAsset = Resolvers.ResolveMeshAsset(ctx, n.MeshRef);
+                AssetRef? refAsset = Resolvers.MeshAssetOrLeaveOut(ctx, n.MeshRef, st.ObjectPath(nid));
                 if (refAsset != null)
                 {
                     output.Add($"MeshRenderer.meshAsset = [path=\"{refAsset.Path}\" guid=\"{refAsset.Guid}\"]");
@@ -494,7 +504,8 @@ internal static class Emitter
                 else
                 {
                     string stem = Resolvers.FbxStem(ctx, n.MeshRef.Guid);
-                    output.Add($"; UNRESOLVED mesh asset: {stem}.fbx (unity guid {n.MeshRef.Guid})");
+                    string ext = ctx.PkgGet(n.MeshRef.Guid) is { } entry ? Js.PathExtname(entry.AssetPath) : "";
+                    output.Add($"; UNRESOLVED mesh asset: {stem}{ext} (unity guid {n.MeshRef.Guid})");
                     emitted.UnresolvedMeshes++;
                     emitted.UnresolvedFbxStems.Add(stem);
                 }

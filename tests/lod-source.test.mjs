@@ -20,6 +20,7 @@ function fixture(t, entries = nestedScene()) {
     const build = (guid = G.base, ctx = context()) => buildFileStructure(ctx,guid,[]);
     return {root,put,context,build};
 }
+const problems = st => [...st.nodes.values()].flatMap(n => n.problems.map(p => `${p.kind}: ${p.reason}`)).join('\n');
 test('ordered source levels bind exact renderer IDs and scoped material permutations, independent of document order', t => {
     const f=fixture(t),st=f.build(),[g]=summarizeLodGroups(st);
     assert.deepEqual(g.source,{guid:G.base,fileID:GROUP});
@@ -80,22 +81,29 @@ for (const [name,from,to] of [
     ['wrong renderer class','renderer: {fileID: 24}','renderer: {fileID: 22}'],
     ['foreign renderer','renderer: {fileID: 24}',`renderer: {fileID: 24, guid: ${G.foreign}}`],
     ['fractional flag','m_Enabled: 1','m_Enabled: 0.5'],
-]) test(`invalid source ${name} is rejected before structure caching`, t => {
-    const f=fixture(t);f.put(G.base,'Base.prefab',baseText.replace(from,to));const ctx=f.context();
-    assert.throws(()=>f.build(G.base,ctx),/LODGroup/);assert.equal(ctx.structureCache.has(G.base),false);
+]) test(`invalid source ${name} leaves out the group and keeps its objects`, t => {
+    const f=fixture(t),good=f.build();f.put(G.base,'Base.prefab',baseText.replace(from,to));const st=f.build();
+    assert.equal(st.lodGroups.length,0); assert.equal(st.nodes.size,good.nodes.size);
+    assert.match(problems(st),/^lodGroup\.leftOut: .*LODGroup/);
 });
-test('unknown group override target and mistyped embedded object fail explicitly', t=>{
+test('unknown group override target and mistyped embedded object are named and passed over', t=>{
     const f=fixture(t);f.put(G.scene,'LOD.unity',instance('1000',G.base,modification('999','m_LODs.Array.size','0')));
-    assert.throws(()=>f.build(G.scene),/Unresolved LODGroup override/);
+    const st=f.build(G.scene);
+    assert.match(problems(st),/^prefab\.override: Unresolved LODGroup override 999 \(Assets\//);
+    assert.equal(st.lodGroups[0].unsupportedOverrides.length,0);
     f.put(G.embedded,'Embedded.prefab',embeddedText.replace('fileID: -9007199254741023','fileID: 2100077'));
-    assert.throws(()=>f.build(G.embedded),/Expected local class 43/);
+    const embedded=f.build(G.embedded);
+    assert.match(problems(embedded),/^mesh\.leftOut: Expected local class 43/);
+    assert.equal(embedded.nodes.get(embedded.rootIds[0]).meshRef,null);
 });
-test('material array shrink removes stale slots and rejects out-of-range effective bindings', t=>{
+test('material array shrink removes stale slots and passes over a slot outside it', t=>{
     const f=fixture(t);f.put(G.scene,'LOD.unity',instance('1000',G.base,modification(RENDERER,'m_Materials.Array.size','1')));
     assert.equal(summarizeLodGroups(f.build(G.scene))[0].levels[1].renderers[0].materialRefs.length,1);
     f.put(G.scene,'LOD.unity',instance('1000',G.base,modification(RENDERER,'m_Materials.Array.size','1')+
         modification(RENDERER,'m_Materials.Array.data[1]','','{fileID: 0}')));
-    assert.throws(()=>f.build(G.scene),/exceeds overridden array size/);
+    const st=f.build(G.scene);
+    assert.match(problems(st),/^prefab\.override: Material slot 1 exceeds overridden array size 1 /);
+    assert.equal(summarizeLodGroups(st)[0].levels[1].renderers[0].materialRefs.length,1);
 });
 test('a resolved renderer retains material overrides after its mesh is explicitly cleared', t=>{
     const f=fixture(t);f.put(G.scene,'LOD.unity',instance('1000',G.base,
@@ -106,26 +114,29 @@ test('a resolved renderer retains material overrides after its mesh is explicitl
     assert.deepEqual(node.materialRefs[0],{guid:G.matB,fileID:'2100099'});
 });
 for (const [kind,source] of [['group',GROUP],['renderer',RENDERER]])
-test(`inferred nested ${kind} aliases reject real local object identity collisions`,t=>{
+test(`a real local object keeps its identity against an inferred nested ${kind} alias`,t=>{
     const f=fixture(t),collision=xor(source,'1000');
     f.put(G.wrapper,'Wrapper.prefab',instance('1000')+alias('4',xor('4','1000'),'4')+
         `--- !u!1 &${collision}\nGameObject:\n  m_Name: RealLocalObject\n  m_IsActive: 1\n`+
         `--- !u!4 &20001\nTransform:\n  m_GameObject: {fileID: ${collision}}\n  m_Father: {fileID: 1004}\n`);
     f.put(G.scene,'LOD.unity',instance('2000',G.wrapper,modification(collision,'m_IsActive','0','{fileID: 0}',G.wrapper)));
-    assert.throws(()=>f.build(G.scene),/Ambiguous nested component identity/);
+    const st=f.build(G.scene),named=[...st.nodes.values()].filter(n=>n.name==='RealLocalObject');
+    assert.deepEqual(named.map(n=>n.active),[false]);
+    assert.ok([...st.nodes.values()].every(n=>n===named[0]||n.active));
 });
 for (const field of ['m_RemovedComponents','m_RemovedGameObjects','m_AddedComponents','m_AddedGameObjects'])
-test(`${field} cannot leave apparently effective LOD source records`,t=>{
+test(`${field} marks the LOD source records as not effective`,t=>{
     const f=fixture(t);f.put(G.scene,'LOD.unity',instance('1000').replace('    m_Modifications:',
         `    ${field}: [{fileID: ${GROUP}, guid: ${G.base}, type: 3}]\n    m_Modifications:`));
-    assert.throws(()=>f.build(G.scene),/Unsupported prefab structural operation with LODGroup/);
+    const groups=summarizeLodGroups(f.build(G.scene));
+    assert.deepEqual(groups.map(g=>g.effectiveSourceKnown),[false]);
 });
 test('unsupported structural edits survive nesting in a member that has no group itself',t=>{
     const f=fixture(t);f.put(G.wrapper,'Wrapper.prefab',instance('1000',G.embedded).replace('    m_Modifications:',
         `    m_RemovedComponents: [{fileID: 23, guid: ${G.embedded}, type: 3}]\n    m_Modifications:`)+alias('23','888','23',G.embedded));
     f.put(G.base,'Base.prefab',baseText.replace('- renderer: {fileID: 24}','- renderer: {fileID: 999}')+
         instance('2000',G.wrapper)+alias('23','999','888',G.wrapper,'2000'));
-    assert.throws(()=>f.build(),/Unsupported prefab structural operation with LODGroup/);
+    assert.deepEqual(summarizeLodGroups(f.build()).map(g=>g.effectiveSourceKnown),[false]);
 });
 test('cached embedded identities retain versions without vertex or image payload blobs',t=>{
     const f=fixture(t),blob='ab'.repeat(32768);
@@ -136,10 +147,12 @@ test('cached embedded identities retain versions without vertex or image payload
     assert.deepEqual(st.documents.get('2800077').data,{serializedVersion:'2'});
     assert.equal(st.nodes.get(st.rootIds[0]).meshRef.serializedVersion,'11');
 });
-for (const [property,value] of [['m_Materials.Array.size','2147483648'],['m_Materials.Array.data[2147483647]','']])
-test(`material array admission rejects values outside Unity Int32 range: ${property}`,t=>{
+for (const [property,value] of [['m_Materials.Array.size','2147483648'],['m_Materials.Array.data[2147483646]','']])
+test(`a material array of an impossible size is passed over: ${property}`,t=>{
     const f=fixture(t);f.put(G.scene,'LOD.unity',instance('1000',G.base,modification(RENDERER,property,value)));
-    assert.throws(()=>f.build(G.scene),/Invalid material array/);
+    const st=f.build(G.scene);
+    assert.match(problems(st),/^prefab\.override: Invalid material array/);
+    assert.ok([...st.nodes.values()].every(n=>n.materialRefs.length<=2));
 });
 test('emission consumes authoritative slots without allocating the compatibility view per material',t=>{
     const f=fixture(t),ctx=f.context(),st=f.build(G.base,ctx);

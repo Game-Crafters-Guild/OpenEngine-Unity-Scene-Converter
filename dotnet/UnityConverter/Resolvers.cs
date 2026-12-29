@@ -13,7 +13,7 @@ internal static class Resolvers
     private static AssetRef ResolveSerializedMesh(Ctx ctx, UnityObjectReference source, PkgEntry entry)
     {
         if (Js.PathExtname(entry.AssetPath).ToLowerInvariant() != ".asset")
-            throw new InvalidDataException($"Unsupported MeshFilter asset: {entry.AssetPath} ({source.FileId})");
+            throw new InvalidDataException($"Unsupported MeshFilter asset ({source.FileId})");
         if (string.IsNullOrEmpty(source.FileId)) throw new InvalidDataException($"Serialized Mesh reference has no fileID: {source.Guid}");
         if (ctx.SerializedMeshes.TryGetValue(source, out AssetRef? cached)) return cached;
         UnityStaticMesh.Mesh mesh = UnityStaticMesh.Read(Js.ReadFileUtf8(Js.PathJoin(entry.Dir, "asset")), source.FileId);
@@ -34,6 +34,25 @@ internal static class Resolvers
         G.ProgressItem("models", result.Path);
         ctx.SerializedMeshes[source] = result;
         return result;
+    }
+
+    public static AssetRef? MeshAssetOrLeaveOut(Ctx ctx, UnityObjectReference source, string where)
+    {
+        PkgEntry? entry = ctx.PkgGet(source.Guid);
+        return LeftOutParts.ConvertOrLeaveOut(ctx, $"{source.Guid}/{source.FileId}", "mesh.leftOut", where, () =>
+        {
+            AssetRef? result;
+            try { result = ResolveMeshAsset(ctx, source); }
+            catch (Exception err) when (LeftOutParts.IsBadPart(err))
+            {
+                throw new InvalidDataException($"{entry?.AssetPath}: {LeftOutParts.ReasonOf(err)}", err);
+            }
+            // Without a project folder no model is copied, and the count of unresolved meshes says it.
+            if (result == null && entry == null) throw new InvalidDataException($"the package does not have the mesh asset {source.Guid}");
+            if (result == null && ctx.ModelSeedDir != null)
+                throw new InvalidDataException($"{entry!.AssetPath}: the model could not be copied into the project");
+            return result;
+        });
     }
 
     public static AssetRef? ResolveMeshAsset(Ctx ctx, UnityObjectReference source)

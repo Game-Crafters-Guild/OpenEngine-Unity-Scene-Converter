@@ -13,6 +13,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import { nestedScene } from '../fixtures/lod-source.mjs';
 
@@ -535,6 +536,13 @@ export function buildCorpus(root) {
         F('lod-source', { pkgDir: dir }, [
             { name: 'ordered-scoped-records', args: ['--pkg', dir, '--scene', 'LOD.unity', '--project', '<PROJ>', '--png', '--json'] },
         ]);
+    }
+
+    // ---- packages that both test suites read too ----
+    for (const [name, scene] of [['left-out-parts', 'LeftOutParts.unity']]) {
+        const dir = fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url));
+        const args = ['--pkg', dir, '--scene', scene, '--project', '<PROJ>', '--png'];
+        F(name, { pkgDir: dir }, [{ name: 'json', args: [...args, '--json'] }, { name: 'human', args: [...args, '--verbose'] }]);
     }
 
     // ---- 1. protocol (editor-protocol.test.mjs corpus) ----

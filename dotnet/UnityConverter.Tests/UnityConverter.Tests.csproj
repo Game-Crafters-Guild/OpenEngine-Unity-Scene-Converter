@@ -11,6 +11,8 @@
   <ItemGroup>
     <None Update="Fixtures\StaticMesh.asset" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Fixtures\LodSource\*.prefab" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Extracted packages that the JavaScript tests and the parity run read too. -->
+    <None Include="..\..\tests\fixtures\**\asset;..\..\tests\fixtures\**\pathname" Link="SharedFixtures\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2">
       <PrivateAssets>all</PrivateAssets>

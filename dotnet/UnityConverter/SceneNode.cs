@@ -40,6 +40,7 @@ internal sealed class SceneNode
     public bool NonStaticFbx;
     public LightInfo? Light;
     public double? UrpShadowTier;
+    public List<(string Kind, string Reason)> Problems = []; // what this object goes without, reported when it is in the scene
     public double Order;
 
     public static SceneNode Make(string? name)
@@ -71,6 +72,7 @@ internal sealed class SceneNode
             NonStaticFbx = NonStaticFbx,
             Light = Light,
             UrpShadowTier = UrpShadowTier,
+            Problems = [.. Problems],
             Order = Order,
         };
         return c;
@@ -110,6 +112,22 @@ internal sealed class FileStructure
     {
         NodeOrder.Add(node.Id);
         NodesById[node.Id] = node;
+    }
+
+    // Takes the nodes back out that were added after the first `count`.
+    public void RemoveNodesFrom(int count)
+    {
+        for (int i = count; i < NodeOrder.Count; ++i) NodesById.Remove(NodeOrder[i]);
+        NodeOrder.RemoveRange(count, NodeOrder.Count - count);
+    }
+
+    // The names from the root of the scene down to the object.
+    public string ObjectPath(string id)
+    {
+        var names = new List<string>();
+        for (string? cur = id; cur != null; cur = Get(cur).Father)
+            names.Insert(0, Get(cur).Name.Length > 0 ? Get(cur).Name : "Unnamed");
+        return string.Join("/", names);
     }
 
     public IEnumerable<SceneNode> Nodes()

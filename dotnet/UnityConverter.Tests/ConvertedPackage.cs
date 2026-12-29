@@ -1,0 +1,34 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using GameEngine.UnityConverter;
+using Xunit;
+
+namespace GameEngine.UnityConverter.Tests;
+
+/// One scene of an extracted package under tests/fixtures, converted through the command line, as the editor does.
+internal sealed class ConvertedPackage
+{
+    public readonly List<string> Report; // `kind: detail`
+    public readonly Dictionary<string, string> Entities = []; // name -> the lines of the entity
+
+    public ConvertedPackage(string name, string scene)
+    {
+        string project = Directory.CreateTempSubdirectory(name).FullName;
+        try
+        {
+            var stdout = new StringWriter();
+            var stderr = new StringWriter();
+            int code = ConvertCli.RunWithIO(["--pkg", Path.Combine(AppContext.BaseDirectory, "SharedFixtures", name), "--scene", scene,
+                "--project", project, "--png", "--json"], stdout, stderr);
+            Assert.True(code == 0, stderr.ToString());
+            JsonElement record = JsonDocument.Parse(stdout.ToString().Trim().Split('\n')[^1]).RootElement.GetProperty("scenes")[0];
+            Report = [.. record.GetProperty("dropped").EnumerateArray().Select(d => $"{d.GetProperty("kind").GetString()}: {d.GetProperty("detail").GetString()}")];
+            foreach (string block in File.ReadAllText(record.GetProperty("output").GetString()!).Split("[entity ")[1..])
+                Entities[Regex.Match(block, "Name\\.value = \"(.*)\"").Groups[1].Value] = block;
+        }
+        finally
+        {
+            Directory.Delete(project, true);
+        }
+    }
+}

@@ -221,7 +221,8 @@ reference illuminance:
   recursively.
 - Expands `PrefabInstance` docs by cloning the source prefab's node tree and
   applying `m_Modification.m_Modifications` (TRS / name / active / renderer
-  flags). Synty "variant" prefabs that wrap an FBX model prefab become a
+  flags / mesh / materials) and the objects and meshes that the instance
+  removes. Synty "variant" prefabs that wrap an FBX model prefab become a
   single mesh node.
 - Mod targets that are Unity hash-computed fileIDs (nested prefab internals)
   are discriminated via the scene's *stripped* docs: the single unresolvable
@@ -229,6 +230,28 @@ reference illuminance:
   root transform's computed id, so root TRS mods land exactly; other unknown
   targets are dropped and counted (`dropped deep ...` stats).
 - Unity builtin meshes map to engine primitives (Cube/Sphere/Capsule/Plane).
+  The engine has no cylinder and no quad: an object with one of them is left out.
+
+### Parts that cannot be converted
+
+One bad part never stops a scene. The converter leaves out only that part,
+converts everything else, and names the part in the report at the end (and in
+`dropped` of the `--json` summary) with its path in the scene and the reason:
+
+| Kind | What the scene goes without |
+|---|---|
+| `mesh.leftOut` | The mesh of the object: a builtin shape without a counterpart, or an asset that is missing or not readable. The object never shows another mesh in its place |
+| `material.leftOut` | The material: the mesh keeps the material of its model |
+| `lodGroup.leftOut` | The record of the LOD group; its meshes are converted |
+| `prefab.leftOut` | The whole instance: its prefab is missing, not readable, empty, or contains itself |
+| `prefab.override` | One change of the instance that names nothing in the prefab; the prefab's own value stays |
+| `prefab.reference` | One entry of the file that names two objects or a foreign prefab; the first one stays |
+| `volume.leftOut` | The volume profile |
+
+Parts with the same reason share a line, which names the first five and counts
+the others. A part of an object that is switched off is not named, because the
+object is not in the scene. A fault of the machine, such as a full disk, still
+stops the run. Guarded by `tests/left-out-parts.test.mjs`.
 
 ### Materials
 
@@ -513,7 +536,8 @@ engine tree it always runs.
 
 ```
 npm test    # golden guard tests (transform convention, ambient colour space,
-            # sky pipeline, colour grading, drop reporting, shader refresh)
+            # sky pipeline, colour grading, drop reporting, shader refresh,
+            # left-out parts)
 ```
 
 Tests build synthetic Unity fixtures at runtime, and the numbers that they
