@@ -37,9 +37,11 @@ test('without the noise the texture gives the color, and a flat color goes witho
     assert.ok(report.includes('material: Foliage Shrub: the emission is not converted'));
 });
 
-test('water has the color of deep water, and its opacity', () => {
+test('water has the color of deep water, and its opacity; a clear solid with the same colors is not water', () => {
     const { alphaMode, properties: { baseColor, opacity, roughness } } = materials.get('Pond');
     assert.deepEqual({ alphaMode, baseColor, opacity, roughness }, { alphaMode: 'Blend', baseColor: [0, 0.2140411, 1, 0.9], opacity: 0.9, roughness: 0.25 });
+    assert.deepEqual(materials.get('Crystal').properties.baseColor, [1, 0, 0, 1]);
+    assert.ok(!report.some(line => line.includes('Crystal')));
     assert.ok(report.includes('material: Water Pond: the color of deep water is converted; the color of shallow water, the foam and the waves are not'));
 });
 
