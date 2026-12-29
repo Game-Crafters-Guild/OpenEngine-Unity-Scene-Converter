@@ -1,4 +1,4 @@
-// Surface shader: Waterfall FALLS churn-ribbon FX (Synty ElvenRealm "Shader Graphs/Waterfall",
+// Surface shader: Waterfall FALLS churn-ribbon FX (Synty "Shader Graphs/Waterfall",
 // GUID 87c14512 — the white/cyan churn planes at the falls' lips, material WaterFall_Top_FX).
 //
 // THIS FILE IS PROJECT/EXAMPLE-SIDE, NOT AN ENGINE BUILT-IN — the FALLS sibling of

@@ -61,7 +61,7 @@ internal static class Emitter
     //   Neutral (1)   -> Neutral
     //   ACES (2)      -> Filmic: the filmic look
     //   Custom (3)    -> Filmic: the nearest filmic look; the toe/shoulder curve is dropped
-    //   External (4)  -> Neutral, the LUT dropped: no grade-stage LUT to carry it yet
+    //   External (4)  -> Neutral, the LUT dropped: the converter does not carry it
     // No active override (or no mode override) is Unity's None.
     private const double kTonemappingModeNone = 0, kTonemappingModeNeutral = 1, kTonemappingModeAces = 2,
         kTonemappingModeCustom = 3, kTonemappingModeExternal = 4;
@@ -626,7 +626,7 @@ internal static class Emitter
 
             // URP ColorLookup (user 2D strip LUT) -> CubeLutEffect — port of the
             // convert.js block (see it for the full rationale: URP's sRGB-wrapped
-            // user LUT sample == CubeLutEffect Rec709SRGB input encoding,
+            // user LUT sample == CubeLutEffect with a Rec.709 / sRGB LUT asset,
             // intensity = contribution; inert configs skip silently, real
             // translation failures become drop notes).
             {
@@ -671,7 +671,8 @@ internal static class Emitter
                             ConvertCli.RecordOutput(ctx, lutAbs, "lut");
                             output.Add("CubeLutEffect.enabled = true");
                             output.Add($"CubeLutEffect.intensity = {FmtF(contrib)}");
-                            output.Add("CubeLutEffect.inputEncoding = 1"); // Rec709SRGB
+                            // A display LUT, after the look. Its title names sRGB, so the import proposes that encoding.
+                            output.Add("CubeLutEffect.stage = Finish");
                             output.Add($"CubeLutEffect.lutAsset = [path=\"{lutName}\" guid=\"\"]");
                             G.Warn($"volume ColorLookup {Js.PathBasename(entry.AssetPath)} ({img.Height}^3 strip) -> assets/{lutName}, contribution {FmtF(contrib)}", ctx.Verbose);
                         }
