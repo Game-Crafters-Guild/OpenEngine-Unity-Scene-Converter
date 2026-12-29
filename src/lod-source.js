@@ -5,7 +5,6 @@
 function indexDocuments(docs) {
     const index = new Map();
     for (const doc of docs) {
-        if (index.has(doc.anchor)) throw new Error(`Duplicate Unity document identity ${doc.anchor}`);
         // Keep the parser single-owner, but do not retain embedded vertex/image
         // blobs through the cached FileStructure after this parse finishes.
         index.set(doc.anchor, ['43', '28'].includes(doc.classId)
@@ -14,9 +13,15 @@ function indexDocuments(docs) {
     return index;
 }
 
+// The id of a reference for a report.
+function idText(reference) {
+    const id = reference?.fileID;
+    return id === undefined || id === null || typeof id === 'object' ? 'no id' : String(id);
+}
+
 function sourceReference(raw, scope, documents, expectedClass) {
     if (!raw || String(raw.fileID) === '0') return null;
-    const fileID = String(raw.fileID), guid = String(raw.guid || scope).toLowerCase();
+    const fileID = idText(raw), guid = String(raw.guid || scope).toLowerCase();
     if (!/^-?\d+$/.test(fileID) || !/^[0-9a-f]{32}$/.test(guid))
         throw new Error(`Invalid source reference ${guid}/${fileID}`);
     const ref = { guid, fileID };
@@ -44,52 +49,58 @@ function flag(raw, label) {
     return value === 1;
 }
 
-function readGroups(st, docs) {
+// `leaveOut(owner node or null, error)` takes a group that cannot be read; the other groups are kept.
+function readGroups(st, docs, leaveOut) {
     for (const doc of docs) {
         if (doc.classId !== '205' || doc.stripped) continue;
-        const d = doc.data;
-        const go = d?.m_GameObject;
-        const ownerNodeId = go && !go.guid && st.anchorToNode.get(go.fileID);
-        if (!ownerNodeId || st.anchorTypes.get(go.fileID) !== '1')
-            throw new Error(`Unresolved LODGroup owner ${st.sourceGuid}/${doc.anchor}`);
-        if (!Array.isArray(d.m_LODs)) throw new Error(`Invalid LODGroup m_LODs ${doc.anchor}`);
-        const p = d.m_LocalReferencePoint;
-        const fadeMode = numeric(d.m_FadeMode, 'm_FadeMode', 0, 2);
-        if (!Number.isInteger(fadeMode)) throw new Error('Invalid LODGroup m_FadeMode');
-        const group = {
-            source: { guid: st.sourceGuid, fileID: doc.anchor }, ownerNodeId, instancePath: [],
-            enabled: flag(d.m_Enabled, 'm_Enabled'),
-            localReferencePoint: ['x', 'y', 'z'].map(k => numeric(p?.[k], `m_LocalReferencePoint.${k}`)),
-            size: numeric(d.m_Size, 'm_Size', 0), fadeMode,
-            animateCrossFading: flag(d.m_AnimateCrossFading, 'm_AnimateCrossFading'),
-            lastLodIsBillboard: flag(d.m_LastLODIsBillboard, 'm_LastLODIsBillboard'),
-            levels: d.m_LODs.map((level, index) => {
-                if (!Array.isArray(level.renderers)) throw new Error(`Invalid LODGroup renderers ${index}`);
-                return {
-                    screenRelativeHeight: numeric(level.screenRelativeHeight, 'screenRelativeHeight', 0, 1),
-                    fadeTransitionWidth: numeric(level.fadeTransitionWidth, 'fadeTransitionWidth', 0, 1),
-                    renderers: level.renderers.map(member => {
-                        const ref = member?.renderer;
-                        const nodeId = ref && !ref.guid && st.anchorToNode.get(ref.fileID);
-                        if (!nodeId || !['23', '137'].includes(st.anchorTypes.get(ref.fileID)))
-                            throw new Error(`Unresolved LODGroup renderer ${st.sourceGuid}/${ref?.fileID}`);
-                        return { source: { guid: st.sourceGuid, fileID: ref.fileID }, nodeId };
-                    }),
-                };
-            }),
-            // A source record remains inspectable when an effective override is unsupported.
-            // Callers MUST check this list before using its original scalar/level values.
-            unsupportedOverrides: [],
-        };
-        st.lodGroups.push(group);
-        st.anchorToLodGroup.set(doc.anchor, group);
+        const go = doc.data?.m_GameObject;
+        const ownerNodeId = go && !go.guid && st.anchorTypes.get(go.fileID) === '1' ? st.anchorToNode.get(go.fileID) : null;
+        try {
+            const group = readGroup(st, doc, ownerNodeId);
+            st.lodGroups.push(group);
+            st.anchorToLodGroup.set(doc.anchor, group);
+        } catch (err) {
+            leaveOut(st.nodes.get(ownerNodeId) ?? null, err);
+        }
     }
-    if (st.lodGroups.length && st.unsupportedStructuralOperations.length)
-        throw new Error(`Unsupported prefab structural operation with LODGroup records: ${st.unsupportedStructuralOperations.join(', ')}`);
 }
 
-// The existing resolver does not implement Unity structural prefab editing.
-// Retain the refusal through nested members even if their own file has no group.
+function readGroup(st, doc, ownerNodeId) {
+    const d = doc.data;
+    if (!ownerNodeId) throw new Error(`Unresolved LODGroup owner ${st.sourceGuid}/${doc.anchor}`);
+    if (!Array.isArray(d.m_LODs)) throw new Error(`Invalid LODGroup m_LODs ${doc.anchor}`);
+    const p = d.m_LocalReferencePoint;
+    const fadeMode = numeric(d.m_FadeMode, 'm_FadeMode', 0, 2);
+    if (!Number.isInteger(fadeMode)) throw new Error('Invalid LODGroup m_FadeMode');
+    return {
+        source: { guid: st.sourceGuid, fileID: doc.anchor }, ownerNodeId, instancePath: [],
+        enabled: flag(d.m_Enabled, 'm_Enabled'),
+        localReferencePoint: ['x', 'y', 'z'].map(k => numeric(p?.[k], `m_LocalReferencePoint.${k}`)),
+        size: numeric(d.m_Size, 'm_Size', 0), fadeMode,
+        animateCrossFading: flag(d.m_AnimateCrossFading, 'm_AnimateCrossFading'),
+        lastLodIsBillboard: flag(d.m_LastLODIsBillboard, 'm_LastLODIsBillboard'),
+        levels: d.m_LODs.map((level, index) => {
+            if (!Array.isArray(level?.renderers)) throw new Error(`Invalid LODGroup renderers ${index}`);
+            return {
+                screenRelativeHeight: numeric(level.screenRelativeHeight, 'screenRelativeHeight', 0, 1),
+                fadeTransitionWidth: numeric(level.fadeTransitionWidth, 'fadeTransitionWidth', 0, 1),
+                renderers: level.renderers.map(member => {
+                    const ref = member?.renderer;
+                    const nodeId = ref && !ref.guid && st.anchorToNode.get(ref.fileID);
+                    if (!nodeId || !['23', '137'].includes(st.anchorTypes.get(ref.fileID)))
+                        throw new Error(`Unresolved LODGroup renderer ${st.sourceGuid}/${idText(ref)}`);
+                    return { source: { guid: st.sourceGuid, fileID: ref.fileID }, nodeId };
+                }),
+            };
+        }),
+        // A source record remains inspectable when an effective override is unsupported.
+        // Callers MUST check this list before using its original scalar/level values.
+        unsupportedOverrides: [],
+    };
+}
+
+// An instance that adds or removes objects can change what a group selects, and no record is adjusted for it.
+// The note goes through nested members even if their own file has no group.
 function recordStructuralOperations(st, sub, doc) {
     st.unsupportedStructuralOperations.push(...sub.unsupportedStructuralOperations);
     for (const container of [doc.data, doc.data?.m_Modification])
@@ -110,17 +121,22 @@ function cloneGroups(st, sub, map, instanceId, modifications) {
         clones.set(group, clone);
         st.lodGroups.push(clone);
     }
-    const handled = new Set();
-    for (const mod of modifications || []) {
+    const handled = new Set(), problems = [];
+    for (const mod of modifications) {
         const target = mod?.target;
         const group = target && sub.anchorToLodGroup.get(target.fileID);
         if (!group) {
-            if (mod?.propertyPath?.startsWith('m_LODs') || ['m_Size', 'm_FadeMode', 'm_AnimateCrossFading', 'm_LastLODIsBillboard'].includes(mod?.propertyPath) || mod?.propertyPath?.startsWith('m_LocalReferencePoint'))
-                throw new Error(`Unresolved LODGroup override ${target?.guid}/${target?.fileID}`);
+            if (mod?.propertyPath?.startsWith('m_LODs') || ['m_Size', 'm_FadeMode', 'm_AnimateCrossFading', 'm_LastLODIsBillboard'].includes(mod?.propertyPath) || mod?.propertyPath?.startsWith('m_LocalReferencePoint')) {
+                problems.push(`Unresolved LODGroup override ${idText(target)}`);
+                handled.add(mod);
+            }
             continue;
         }
-        if (String(target.guid || '').toLowerCase() !== sub.sourceGuid)
-            throw new Error(`LODGroup override target is outside prefab ${sub.sourceGuid}`);
+        if (String(target.guid || '').toLowerCase() !== sub.sourceGuid) {
+            problems.push(`LODGroup override target ${target.guid ?? 'no guid'}/${target.fileID} is outside the prefab`);
+            handled.add(mod);
+            continue;
+        }
         clones.get(group).unsupportedOverrides.push({
             instance: { guid: st.sourceGuid, fileID: instanceId },
             target: { guid: sub.sourceGuid, fileID: target.fileID },
@@ -129,7 +145,7 @@ function cloneGroups(st, sub, map, instanceId, modifications) {
         });
         handled.add(mod);
     }
-    return { clones, handled };
+    return { clones, handled, problems };
 }
 
 function unsupportedBindings(node) {
@@ -144,7 +160,7 @@ function unsupportedBindings(node) {
 // Project final bindings from the nodes, never from a stale copy in a group.
 function summarize(st) {
     return st.lodGroups.map(group => ({ ...group,
-        effectiveSourceKnown: group.unsupportedOverrides.length === 0,
+        effectiveSourceKnown: group.unsupportedOverrides.length === 0 && st.unsupportedStructuralOperations.length === 0,
         runtimeSelectionSupported: false,
         levels: group.levels.map(level => ({ ...level, renderers: level.renderers.map(member => {
             const node = st.nodes.get(member.nodeId);
@@ -155,4 +171,4 @@ function summarize(st) {
     }));
 }
 
-module.exports = { indexDocuments, sourceReference, readGroups, cloneGroups, recordStructuralOperations, unsupportedBindings, summarize };
+module.exports = { indexDocuments, idText, sourceReference, readGroups, cloneGroups, recordStructuralOperations, unsupportedBindings, summarize };

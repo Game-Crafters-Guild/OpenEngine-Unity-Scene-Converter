@@ -16,7 +16,7 @@ internal static class ConvertCli
         public string? Get(string key) => Values.GetValueOrDefault(key);
     }
 
-    private sealed class ExitException(int code) : Exception
+    internal sealed class ExitException(int code) : Exception
     {
         public readonly int Code = code;
     }
@@ -203,6 +203,7 @@ internal static class ConvertCli
         G.Stats.Reset();
         G.Warnings.Clear();
         G.DroppedSettings.Clear();
+        LeftOutParts.Clear();
         G.NodeCounter = 0;
         ctx.StructureCache.Clear();
         ctx.RenderSettings = null;
@@ -364,6 +365,7 @@ internal static class ConvertCli
         string sceneName = Js.PathBasename(scenePath, ".unity");
         G.ProgressStep("emit", sceneName);
         Emitter.EmitResult result = Emitter.EmitScene(ctx, st, sceneName);
+        LeftOutParts.Report(ctx.Verbose);
 
         string outFile = args.Get("out")
             ?? (args.Get("project") != null

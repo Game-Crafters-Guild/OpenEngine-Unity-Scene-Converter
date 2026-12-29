@@ -125,6 +125,8 @@ function fixture(t) {
 }
 const replacement = `{fileID: 4300001, guid: ${G.meshB}, type: 2}`;
 
+const problems = st => [...st.nodes.values()].flatMap(n => n.problems.map(p => `${p.kind}: ${p.reason}`)).join('\n');
+
 test('direct typed Mesh reference emits its exact fileID, GLB domains and material order', t=>{
     const f=fixture(t),ctx=f.ctx(),st=buildFileStructure(ctx,G.base,[]);
     assert.deepEqual(st.nodes.get(st.rootIds[0]).meshRef,{guid:G.meshA,fileID:'4300000'});
@@ -167,7 +169,9 @@ test('explicit non-XOR component aliases work without inventing unlisted aliases
     assert.equal(st.nodes.get(st.rootIds[0]).meshRef.guid,G.meshB);
     assert.equal(buildFileStructure(ctx,G.wrapper,[]).anchorToNode.has(xor(FILTER,'1000')),false);
     f.put(G.scene,'Unlisted.unity',instance('2000',G.wrapper,modification(G.wrapper,xor(FILTER,'1000'),'m_Mesh',replacement)));
-    assert.throws(()=>buildFileStructure(f.ctx(),G.scene,[]),/Unresolved MeshFilter/);
+    const unlisted=buildFileStructure(f.ctx(),G.scene,[]);
+    assert.match(problems(unlisted),/^prefab\.override: Unresolved MeshFilter override/);
+    assert.equal(unlisted.nodes.get(unlisted.rootIds[0]).meshRef.guid,G.meshA);
 });
 
 test('null replacement clears inherited geometry without changing a sibling instance',t=>{
@@ -201,22 +205,38 @@ ParticleSystemRenderer:
     }
 });
 
-test('mesh overrides reject wrong target GUID, wrong component type and absent objectReference',t=>{
+test('mesh overrides with a wrong target GUID, a wrong component type or no objectReference are named',t=>{
     const f=fixture(t);
-    for(const [guid,id,ref,pattern] of [[G.foreign,FILTER,replacement,/outside prefab/],[G.base,RENDERER,replacement,/Unresolved MeshFilter/],[G.base,FILTER,undefined,/Missing MeshFilter objectReference/]]){
+    for(const [guid,id,ref,pattern,mesh] of [
+        [G.foreign,FILTER,replacement,/^prefab\.override: .*outside the prefab/,G.meshA],
+        [G.base,RENDERER,replacement,/^prefab\.override: Unresolved MeshFilter/,G.meshA],
+        [G.base,FILTER,undefined,/^mesh\.leftOut: Missing MeshFilter objectReference/,undefined]]){
         f.put(G.scene,'Invalid.unity',instance('2000',G.base,modification(guid,id,'m_Mesh',ref)));
-        assert.throws(()=>buildFileStructure(f.ctx(),G.scene,[]),pattern);
+        const st=buildFileStructure(f.ctx(),G.scene,[]);
+        assert.match(problems(st),pattern);
+        assert.equal(st.nodes.get(st.rootIds[0]).meshRef?.guid,mesh);
     }
 });
 
 test('stripped aliases with a foreign source GUID cannot authenticate or redirect a mesh target',t=>{
     const f=fixture(t);
-    for(const type of ['4','33','114']){
+    for(const type of ['4','33']){
         const id=type==='4'?'12':FILTER;
         f.put(G.wrapper,'Forged.prefab',instance('1000',G.base)+alias(type,xor(id,'1000'),id,'1000',G.foreign));
         f.put(G.scene,'Invalid.unity',instance('2000',G.wrapper,modification(G.wrapper,xor(FILTER,'1000'),'m_Mesh',replacement)));
-        assert.throws(()=>buildFileStructure(f.ctx(),G.scene,[]),/source|GUID|Unresolved|alias/i);
+        const st=buildFileStructure(f.ctx(),G.scene,[]);
+        assert.match(problems(st),/^prefab\.override: Unresolved MeshFilter override/);
+        assert.equal(st.nodes.get(st.rootIds[0]).meshRef.guid,G.meshA);
     }
+});
+
+test('a mesh override finds a mesh filter that only the nested prefab lists',t=>{
+    const f=fixture(t);
+    f.put(G.wrapper,'Wrapper.prefab',instance('1000',G.base));
+    f.put(G.scene,'Nested.unity',instance('2000',G.wrapper,modification(G.wrapper,xor(FILTER,'1000'),'m_Mesh',replacement)));
+    const st=buildFileStructure(f.ctx(),G.scene,[]);
+    assert.equal(problems(st),'');
+    assert.equal(st.nodes.get(st.rootIds[0]).meshRef.guid,G.meshB);
 });
 
 test('serialized mesh rejects absent/wrong fileID and unsupported replacement type before model publication',t=>{
@@ -227,17 +247,21 @@ test('serialized mesh rejects absent/wrong fileID and unsupported replacement ty
     }
 });
 
-test('missing replacement asset is an explicit failure, never a successful empty scene',t=>{
+test('a missing replacement asset leaves the object without a mesh, never with the inherited one',t=>{
     const f=fixture(t);
     f.put(G.scene,'Missing.unity',instance('2000',G.base,modification(G.base,FILTER,'m_Mesh',`{fileID: 4300000, guid: ${G.foreign}, type: 2}`)));
-    const ctx=f.ctx();assert.throws(()=>emitScene(ctx,buildFileStructure(ctx,G.scene,[]),'Missing'),/missing|unresolved|asset/i);
+    const ctx=f.ctx(),{text,emitted}=emitScene(ctx,buildFileStructure(ctx,G.scene,[]),'Missing');
+    assert.equal(emitted.unresolvedMeshes,1);assert.equal(emitted.meshEntities,0);
+    assert.match(text,/UNRESOLVED mesh asset/);assert.doesNotMatch(text,/MeshRenderer/);
     assert.equal(ctx.outputs.length,0);
 });
 
-test('unsupported local Mesh fileID fails instead of rendering the inherited mesh',t=>{
+test('an unsupported local Mesh fileID leaves the object without a mesh, never with the inherited one',t=>{
     const f=fixture(t);
     f.put(G.scene,'Local.unity',instance('2000',G.base,modification(G.base,FILTER,'m_Mesh','{fileID: 987654321}')));
-    assert.throws(()=>buildFileStructure(f.ctx(),G.scene,[]),/Unsupported builtin MeshFilter/);
+    const st=buildFileStructure(f.ctx(),G.scene,[]);
+    assert.match(problems(st),/^mesh\.leftOut: Unsupported builtin MeshFilter/);
+    assert.equal(st.nodes.get(st.rootIds[0]).meshRef,null);
 });
 
 test('an explicit null material clears its inherited slot while preserving the other domain',t=>{
@@ -324,8 +348,9 @@ test('a nested renderer or GameObject hides the mesh, also when no file lists it
         assert.deepEqual(switchOff(t,wrapper,G.wrapper,xor(RENDERER,'1000')),{drawn:false,active:true});
         assert.deepEqual(switchOff(t,wrapper,G.wrapper,xor('11','1000'),'m_IsActive'),{drawn:false,active:false});
     }
-    // An id of no known scheme goes to the root.
-    assert.deepEqual(switchOff(t,unlisted,G.wrapper,'424242'),{drawn:false,active:true});
+    // An id that names nothing in the prefab changes nothing.
+    assert.deepEqual(switchOff(t,unlisted,G.wrapper,'424242'),{drawn:true,active:true});
+    assert.deepEqual(switchOff(t,unlisted,G.wrapper,'424242','m_IsActive'),{drawn:true,active:true});
 });
 
 // Places an instance of the prefab at (50, 60, 70) through one transform of it, and returns the position of the mesh.

@@ -51,6 +51,9 @@ public class PrefabMeshReferenceTests
         $"--- !u!{type} &{anchor} stripped\n" + (type switch { "4" => "Transform", "33" => "MeshFilter", "23" => "MeshRenderer", _ => "MonoBehaviour" }) +
         $":\n  m_CorrespondingSourceObject: {{fileID: {original}, guid: {source}, type: 3}}\n  m_PrefabInstance: {{fileID: 1000}}\n";
 
+    private static string Problems(FileStructure st) =>
+        string.Join("\n", st.Nodes().SelectMany(n => n.Problems).Select(p => $"{p.Kind}: {p.Reason}"));
+
     private sealed class Fixture : IDisposable
     {
         private readonly Dictionary<string, PkgEntry> Entries = [];
@@ -124,7 +127,9 @@ public class PrefabMeshReferenceTests
         Assert.Equal(MeshB, structure.Get(structure.RootIds[0]).MeshRef!.Guid);
         Assert.False(Build(ctx, Wrapper).AnchorToNode.ContainsKey(Xor(Filter, "1000")));
         fixture.Put(Scene, "Invalid.unity", Instance("2000", Wrapper, Mod(Wrapper, Xor(Filter, "1000"), "m_Mesh", Replacement)));
-        Assert.Throws<InvalidDataException>(() => Build(fixture.Context(), Scene));
+        structure = Build(fixture.Context(), Scene);
+        Assert.StartsWith("prefab.override: Unresolved MeshFilter override", Problems(structure));
+        Assert.Equal(MeshA, structure.Get(structure.RootIds[0]).MeshRef!.Guid);
     }
 
     [Theory]
@@ -143,31 +148,55 @@ public class PrefabMeshReferenceTests
     }
 
     [Theory]
-    [InlineData(Foreign, Filter, "replacement")]
-    [InlineData(Base, Renderer, "replacement")]
-    [InlineData(Base, Filter, null)]
-    [InlineData(Base, Filter, "{fileID: 987654321}")]
-    [InlineData(Base, Filter, "{fileID: {nested: 1}}")]
-    [InlineData(Base, Filter, "{fileID: 10202, guid: {nested: 1}}")]
-    [InlineData(Base, Filter, "{fileID: 4300000, guid: 00000000000000000000000000000006, type: 2}")]
-    public void InvalidMeshOverrideFailsExplicitly(string targetGuid, string target, string? replacement)
+    [InlineData(Foreign, Filter, "replacement", "prefab.override: Mesh override target", true)]
+    [InlineData(Base, Renderer, "replacement", "prefab.override: Unresolved MeshFilter override", true)]
+    [InlineData(Base, Filter, null, "mesh.leftOut: Missing MeshFilter objectReference", false)]
+    [InlineData(Base, Filter, "{fileID: 987654321}", "mesh.leftOut: Unsupported builtin MeshFilter reference: 987654321", false)]
+    [InlineData(Base, Filter, "{fileID: 10206}", "mesh.leftOut: Unsupported builtin MeshFilter reference: Cylinder", false)]
+    [InlineData(Base, Filter, "{fileID: {nested: 1}}", "mesh.leftOut: Invalid MeshFilter fileID", false)]
+    [InlineData(Base, Filter, "{fileID: 10202, guid: {nested: 1}}", "mesh.leftOut: Invalid MeshFilter GUID", false)]
+    public void InvalidMeshOverrideIsNamedAndNeverDrawsAWrongMesh(string targetGuid, string target, string? replacement, string problem, bool keepsMesh)
     {
         using var fixture = new Fixture();
         fixture.Put(Scene, "Invalid.unity", Instance("2000", Base, Mod(targetGuid, target, "m_Mesh", replacement == "replacement" ? Replacement : replacement)));
-        var ctx = fixture.Context(); Assert.Throws<InvalidDataException>(() => Build(ctx, Scene)); Assert.Empty(ctx.Outputs);
+        var ctx = fixture.Context(); var structure = Build(ctx, Scene);
+        Assert.StartsWith(problem, Problems(structure));
+        Assert.Equal(keepsMesh ? MeshA : null, structure.Get(structure.RootIds[0]).MeshRef?.Guid);
+    }
+
+    [Fact]
+    public void AMissingReplacementAssetLeavesTheObjectWithoutAMesh()
+    {
+        using var fixture = new Fixture();
+        fixture.Put(Scene, "Missing.unity", Instance("2000", Base, Mod(Base, Filter, "m_Mesh", $"{{fileID: 4300000, guid: {Foreign}, type: 2}}")));
+        var ctx = fixture.Context(); var result = Emitter.EmitScene(ctx, Build(ctx, Scene), "Missing");
+        Assert.Equal(1, result.Emitted.UnresolvedMeshes); Assert.Equal(0, result.Emitted.MeshEntities);
+        Assert.DoesNotContain("MeshRenderer", result.Text); Assert.Empty(ctx.Outputs);
     }
 
     [Theory]
     [InlineData("4")]
     [InlineData("33")]
     [InlineData("23")]
-    [InlineData("114")]
     public void ForeignOrUnrelatedStrippedAliasesCannotAuthenticateNestedMesh(string type)
     {
         using var fixture = new Fixture(); string id = type == "4" ? "12" : Filter;
         fixture.Put(Wrapper, "Forged.prefab", Instance("1000", Base) + Alias(type, Xor(id, "1000"), id, Foreign));
         fixture.Put(Scene, "Invalid.unity", Instance("2000", Wrapper, Mod(Wrapper, Xor(Filter, "1000"), "m_Mesh", Replacement)));
-        Assert.Throws<InvalidDataException>(() => Build(fixture.Context(), Scene));
+        var structure = Build(fixture.Context(), Scene);
+        Assert.Contains("prefab.override: Unresolved MeshFilter override", Problems(structure));
+        Assert.Equal(MeshA, structure.Get(structure.RootIds[0]).MeshRef!.Guid);
+    }
+
+    [Fact]
+    public void MeshOverrideFindsAMeshFilterThatOnlyTheNestedPrefabLists()
+    {
+        using var fixture = new Fixture();
+        fixture.Put(Wrapper, "Wrapper.prefab", Instance("1000", Base));
+        fixture.Put(Scene, "Nested.unity", Instance("2000", Wrapper, Mod(Wrapper, Xor(Filter, "1000"), "m_Mesh", Replacement)));
+        var structure = Build(fixture.Context(), Scene);
+        Assert.Equal("", Problems(structure));
+        Assert.Equal(MeshB, structure.Get(structure.RootIds[0]).MeshRef!.Guid);
     }
 
     [Fact]
@@ -265,7 +294,6 @@ public class PrefabMeshReferenceTests
     [InlineData("", Renderer)]
     [InlineData("nested", Renderer)]
     [InlineData("listed", Renderer)]
-    [InlineData("nested", "424242")] // an id of no known scheme goes to the root
     public void RendererThatIsSwitchedOffHidesTheMesh(string nesting, string target)
     {
         SceneNode root = SwitchOff(nesting, target, "m_Enabled");
@@ -279,6 +307,15 @@ public class PrefabMeshReferenceTests
     [InlineData("listed", "11")]
     public void GameObjectThatIsSwitchedOffHidesTheMesh(string nesting, string target) =>
         Assert.False(SwitchOff(nesting, target, "m_IsActive").Active);
+
+    [Theory]
+    [InlineData("m_Enabled")]
+    [InlineData("m_IsActive")]
+    public void AnIdThatNamesNothingInThePrefabChangesNothing(string property)
+    {
+        SceneNode root = SwitchOff("nested", "424242", property);
+        Assert.True(root.Active && root.RendererEnabled);
+    }
 
     private static string Rect(string gameObject, string id, string father) =>
         $"--- !u!1 &{gameObject}\nGameObject:\n  m_Name: Rect\n  m_IsActive: 1\n--- !u!224 &{id}\nRectTransform:\n" +

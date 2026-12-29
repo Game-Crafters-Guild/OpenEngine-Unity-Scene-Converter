@@ -29,6 +29,7 @@ internal sealed class SceneNode
     public string? Father;
     public List<string> Children = [];
     public UnityObjectReference? MeshRef;
+    public string? MeshName; // the name of the mesh in its model; a later change of the name of the object leaves it
     public string? MeshPrimitive;
     public double MatCount = 1;
     public List<UnityObjectReference?> MaterialRefs = [];
@@ -40,6 +41,7 @@ internal sealed class SceneNode
     public bool NonStaticFbx;
     public LightInfo? Light;
     public double? UrpShadowTier;
+    public List<(string Kind, string Reason)> Problems = []; // what this object goes without, reported when it is in the scene
     public double Order;
 
     public static SceneNode Make(string? name)
@@ -61,6 +63,7 @@ internal sealed class SceneNode
             Father = Father,
             Children = [],
             MeshRef = MeshRef,
+            MeshName = MeshName,
             MeshPrimitive = MeshPrimitive,
             MatCount = MatCount,
             MaterialRefs = [.. MaterialRefs],
@@ -71,6 +74,7 @@ internal sealed class SceneNode
             NonStaticFbx = NonStaticFbx,
             Light = Light,
             UrpShadowTier = UrpShadowTier,
+            Problems = [.. Problems],
             Order = Order,
         };
         return c;
@@ -90,6 +94,7 @@ internal sealed class SceneNode
 internal sealed class FileStructure
 {
     public bool IsFbx;
+    public bool IsRootListed; // of a model: the ids at its root are known
     public string SourceGuid = "";
     public Dictionary<string, UnityYamlDoc> Documents = [];
     public List<LodSourceGroup> LodGroups = [];
@@ -100,6 +105,7 @@ internal sealed class FileStructure
     public readonly Dictionary<string, string> AnchorToNode = [];
     public readonly Dictionary<string, string> AnchorTypes = [];
     public readonly List<string> RootIds = [];
+    public readonly HashSet<string> RemovedIds = []; // what an instance in this file took out of its prefab
     public Dictionary<string, InstanceClone>? InstanceClones;
 
     public SceneNode Get(string id) => NodesById[id];
@@ -110,6 +116,22 @@ internal sealed class FileStructure
     {
         NodeOrder.Add(node.Id);
         NodesById[node.Id] = node;
+    }
+
+    // Takes the nodes back out that were added after the first `count`.
+    public void RemoveNodesFrom(int count)
+    {
+        for (int i = count; i < NodeOrder.Count; ++i) NodesById.Remove(NodeOrder[i]);
+        NodeOrder.RemoveRange(count, NodeOrder.Count - count);
+    }
+
+    // The names from the root of the scene down to the object.
+    public string ObjectPath(string id)
+    {
+        var names = new List<string>();
+        for (string? cur = id; cur != null; cur = Get(cur).Father)
+            names.Insert(0, Get(cur).Name.Length > 0 ? Get(cur).Name : "Unnamed");
+        return string.Join("/", names);
     }
 
     public IEnumerable<SceneNode> Nodes()
@@ -125,4 +147,5 @@ internal sealed class InstanceClone
     public required Dictionary<string, string> Map; // sub node id -> clone id
     public required Dictionary<LodSourceGroup, LodSourceGroup> GroupClones;
     public required string RootCloneId;
+    public bool HasOtherIds; // an entry of the file shows that its ids do not follow NestedId
 }

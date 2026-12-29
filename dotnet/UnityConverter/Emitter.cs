@@ -198,11 +198,11 @@ internal static class Emitter
         Skybox.SkyboxMat? mat = null;
         try
         {
-            mat = Skybox.ParseUnitySkyboxMat(Js.ReadFileUtf8(Js.PathJoin(entry.Dir, "asset")));
+            mat = Skybox.ParseUnitySkyboxMat(LeftOutParts.ReadAsset(entry));
         }
-        catch (Exception e)
+        catch (Exception e) when (LeftOutParts.IsBadPart(e))
         {
-            G.Warn($"skybox material {entry.AssetPath} unreadable: {e.Message}", ctx.Verbose);
+            G.Warn($"skybox material {entry.AssetPath} unreadable: {LeftOutParts.ReasonOf(e)}", ctx.Verbose);
             return null;
         }
         if (mat == null || !mat.IsBuiltinCubemap || mat.TexGuid == null)
@@ -273,11 +273,11 @@ internal static class Emitter
             try
             {
                 stats = Skybox.ConvertDdsCubemapToEquirectHdr(
-                    File.ReadAllBytes(srcAbs), outAbs, kSkyboxEquirectMaxWidth, mult);
+                    File.ReadAllBytes(LeftOutParts.AssetFile(texEntry)), outAbs, kSkyboxEquirectMaxWidth, mult);
             }
-            catch (Exception e)
+            catch (Exception e) when (LeftOutParts.IsBadPart(e))
             {
-                G.Warn($"skybox cubemap conversion failed: {e.Message} — procedural sky stays", ctx.Verbose);
+                G.Warn($"skybox cubemap conversion failed: {LeftOutParts.ReasonOf(e)} — procedural sky stays", ctx.Verbose);
                 return null;
             }
             Js.WriteFileUtf8(metaAbs, Json.Stringify(bakeParams));
@@ -325,6 +325,15 @@ internal static class Emitter
         var keepCache = new Dictionary<string, bool>();
         foreach (LodSourceGroup group in st.LodGroups)
             G.NoteDropped("lodGroup.runtimeSelection", $"{group.Source.Guid}/{group.Source.FileId}: source records retained; renderer-group selection is unsupported{(group.UnsupportedOverrides.Count > 0 ? "; effective LOD overrides are unresolved" : "")}", ctx.Verbose);
+        // An object that is switched off is not in the scene, so nothing is missing there.
+        void ReportProblems(string nid)
+        {
+            SceneNode n = st.Get(nid);
+            if (!n.Active) return;
+            foreach ((string kind, string reason) in n.Problems) LeftOutParts.Note(kind, st.ObjectPath(nid), reason);
+            foreach (string c in n.Children) ReportProblems(c);
+        }
+        foreach (string r in st.RootIds) ReportProblems(r);
         foreach (SceneNode node in st.Nodes()) foreach (string reason in LodSource.UnsupportedBindings(node))
             G.NoteDropped("renderer.embeddedSource", $"{node.Name}: {reason}; renderer omitted", ctx.Verbose);
         bool IsMeshNode(SceneNode n) => LodSource.UnsupportedBindings(n).Count == 0 && ((n.MeshRef != null && !n.Skinned && !n.NonStaticFbx) || n.MeshPrimitive != null);
@@ -402,8 +411,9 @@ internal static class Emitter
         bool EmitMaterialRef(SceneNode n, int slot)
         {
             string? ug = Materials.RemapPropWaterSubmesh(n, n.GetMatGuid(slot));
-            if (ug == null) return false;
-            AssetRef? m = Materials.ResolveMaterial(ctx, ug);
+            if (ug == null || ug == n.MeshRef?.Guid) return false; // the mesh has the materials of its own model
+            AssetRef? m = LeftOutParts.ConvertOrLeaveOut(ctx, ug, "material.leftOut", ctx.PkgGet(ug)?.AssetPath ?? st.ObjectPath(n.Id),
+                () => Materials.ResolveMaterial(ctx, ug));
             if (m != null)
             {
                 output.Add($"MeshRenderer.material = [path=\"{m.Path}\" guid=\"{m.Guid}\"]");
@@ -461,11 +471,11 @@ internal static class Emitter
             else if (IsMeshNode(n))
             {
                 emitted.UniqueFbx.Add(n.MeshRef!.Guid);
-                AssetRef? refAsset = Resolvers.ResolveMeshAsset(ctx, n.MeshRef);
+                AssetRef? refAsset = Resolvers.MeshAssetOrLeaveOut(ctx, n.MeshRef, st.ObjectPath(nid));
                 if (refAsset != null)
                 {
                     output.Add($"MeshRenderer.meshAsset = [path=\"{refAsset.Path}\" guid=\"{refAsset.Guid}\"]");
-                    string mn = refAsset.MeshName ?? MeshMatchName(n.Name);
+                    string mn = refAsset.MeshName ?? MeshMatchName(n.MeshName);
                     double partCount = refAsset.PartCount ?? n.MatCount;
                     if (refAsset.MeshName != null && Enumerable.Range(0, (int)partCount).Any(i => string.IsNullOrEmpty(n.GetMatGuid(i))))
                         G.NoteDropped("mesh.defaultMaterials", $"{n.MeshRef.Guid}/{n.MeshRef.FileId}: inherited renderer defaults unavailable; unassigned slots retain GLB placeholders", ctx.Verbose);
@@ -494,7 +504,8 @@ internal static class Emitter
                 else
                 {
                     string stem = Resolvers.FbxStem(ctx, n.MeshRef.Guid);
-                    output.Add($"; UNRESOLVED mesh asset: {stem}.fbx (unity guid {n.MeshRef.Guid})");
+                    string ext = ctx.PkgGet(n.MeshRef.Guid) is { } entry ? Js.PathExtname(entry.AssetPath) : "";
+                    output.Add($"; UNRESOLVED mesh asset: {stem}{ext} (unity guid {n.MeshRef.Guid})");
                     emitted.UnresolvedMeshes++;
                     emitted.UnresolvedFbxStems.Add(stem);
                 }
@@ -662,7 +673,7 @@ internal static class Emitter
                     {
                         try
                         {
-                            PngImage img = Png.DecodePng(File.ReadAllBytes(Js.PathJoin(entry.Dir, "asset")));
+                            PngImage img = Png.DecodePng(File.ReadAllBytes(LeftOutParts.AssetFile(entry)));
                             // Long math: DecodePng bounds Height <= 256, but keep
                             // the square un-wrappable on its own terms.
                             if (img.Width != (long)img.Height * img.Height)
@@ -679,9 +690,9 @@ internal static class Emitter
                             output.Add($"CubeLutEffect.lutAsset = [path=\"{lutName}\" guid=\"\"]");
                             G.Warn($"volume ColorLookup {Js.PathBasename(entry.AssetPath)} ({img.Height}^3 strip) -> assets/{lutName}, contribution {FmtF(contrib)}", ctx.Verbose);
                         }
-                        catch (Exception err)
+                        catch (Exception err) when (LeftOutParts.IsBadPart(err))
                         {
-                            G.NoteDropped("volume grade", $"ColorLookup ({Js.PathBasename(entry.AssetPath)}: {err.Message})", ctx.Verbose);
+                            G.NoteDropped("volume grade", $"ColorLookup ({Js.PathBasename(entry.AssetPath)}: {LeftOutParts.ReasonOf(err)})", ctx.Verbose);
                         }
                     }
                 }

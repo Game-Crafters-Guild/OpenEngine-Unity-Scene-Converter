@@ -33,6 +33,7 @@ public class LodSourceTests
         public FileStructure Build(string guid = Base, Ctx? ctx = null) => SceneStructure.BuildFileStructure(ctx ?? Context(),guid,[])!;
         public void Dispose() => Directory.Delete(Root,true);
     }
+    static string Problems(FileStructure st)=>string.Join("\n",st.Nodes().SelectMany(n=>n.Problems).Select(p=>$"{p.Kind}: {p.Reason}"));
     [Fact]
     public void OrderedSourceAndScopedMaterialPermutationsUseExactRendererIds()
     {
@@ -103,27 +104,33 @@ public class LodSourceTests
     [InlineData("renderer: {fileID: 24}","renderer: {fileID: 22}")]
     [InlineData("renderer: {fileID: 24}","renderer: {fileID: 24, guid: 00000000000000000000000000000005}")]
     [InlineData("m_Enabled: 1","m_Enabled: 0.5")]
-    public void InvalidSourceRejectsBeforeCaching(string from,string to)
+    public void InvalidSourceLeavesOutTheGroupAndKeepsItsObjects(string from,string to)
     {
-        using var f=new Fixture();f.Put(Base,Text("Base").Replace(from,to));Ctx ctx=f.Context();
-        Assert.Contains("LODGroup",Assert.Throws<InvalidDataException>(()=>f.Build(Base,ctx)).Message);
-        Assert.False(ctx.StructureCache.ContainsKey(Base));
+        using var f=new Fixture();int nodes=f.Build().Count;f.Put(Base,Text("Base").Replace(from,to));
+        FileStructure st=f.Build();Assert.Empty(st.LodGroups);Assert.Equal(nodes,st.Count);
+        Assert.Matches("^lodGroup\\.leftOut: .*LODGroup",Problems(st));
     }
     [Fact]
-    public void UnknownGroupOverrideAndMistypedLocalMeshReject()
+    public void UnknownGroupOverrideAndMistypedLocalMeshAreNamedAndPassedOver()
     {
         using var f=new Fixture();f.Put(Scene,Instance("1000",Base,Mod("999","m_LODs.Array.size","0")));
-        Assert.Contains("Unresolved LODGroup",Assert.Throws<InvalidDataException>(()=>f.Build(Scene)).Message);
+        FileStructure st=f.Build(Scene);
+        Assert.StartsWith("prefab.override: Unresolved LODGroup override 999 (Assets/",Problems(st));
+        Assert.Empty(st.LodGroups[0].UnsupportedOverrides);
         f.Put(Embedded,Text("Embedded").Replace("fileID: -9007199254741023","fileID: 2100077"));
-        Assert.Contains("Expected local class 43",Assert.Throws<InvalidDataException>(()=>f.Build(Embedded)).Message);
+        FileStructure embedded=f.Build(Embedded);
+        Assert.StartsWith("mesh.leftOut: Expected local class 43",Problems(embedded));
+        Assert.Null(embedded.Get(embedded.RootIds[0]).MeshRef);
     }
     [Fact]
-    public void EffectiveMaterialArrayShrinkRemovesStaleBindingsAndRejectsOutOfRangeSlots()
+    public void EffectiveMaterialArrayShrinkRemovesStaleBindingsAndPassesOverASlotOutsideIt()
     {
         using var f=new Fixture();f.Put(Scene,Instance("1000",Base,Mod(Renderer,"m_Materials.Array.size","1")));
         FileStructure st=f.Build(Scene);Assert.Single(st.Get(st.LodGroups[0].Levels[1].Renderers[0].NodeId).MaterialRefs);
         f.Put(Scene,Instance("1000",Base,Mod(Renderer,"m_Materials.Array.size","1")+Mod(Renderer,"m_Materials.Array.data[1]")));
-        Assert.Contains("exceeds overridden array size",Assert.Throws<InvalidDataException>(()=>f.Build(Scene)).Message);
+        st=f.Build(Scene);
+        Assert.StartsWith("prefab.override: Material slot 1 exceeds overridden array size 1 ",Problems(st));
+        Assert.Single(st.Get(st.LodGroups[0].Levels[1].Renderers[0].NodeId).MaterialRefs);
     }
     [Fact]
     public void ResolvedRendererKeepsMaterialOverridesAfterNullMeshReplacement()
@@ -137,34 +144,37 @@ public class LodSourceTests
     [Theory]
     [InlineData(Group)]
     [InlineData(Renderer)]
-    public void InferredNestedAliasCannotOverwriteRealLocalObjectIdentity(string source)
+    public void ARealLocalObjectKeepsItsIdentityAgainstAnInferredNestedAlias(string source)
     {
         using var f=new Fixture();string collision=Xor(source,"1000");
         f.Put(Wrapper,Instance("1000")+Alias("4",Xor("4","1000"),"4")+
             $"--- !u!1 &{collision}\nGameObject:\n  m_Name: RealLocalObject\n  m_IsActive: 1\n"+
             $"--- !u!4 &20001\nTransform:\n  m_GameObject: {{fileID: {collision}}}\n  m_Father: {{fileID: 1004}}\n");
         f.Put(Scene,Instance("2000",Wrapper,Mod(collision,"m_IsActive","0","{fileID: 0}",Wrapper)));
-        Assert.Contains("Ambiguous nested component identity",Assert.Throws<InvalidDataException>(()=>f.Build(Scene)).Message);
+        FileStructure st=f.Build(Scene);
+        Assert.Equal("RealLocalObject",Assert.Single(st.Nodes(),n=>!n.Active).Name);
     }
     [Theory]
     [InlineData("m_RemovedComponents")]
     [InlineData("m_RemovedGameObjects")]
     [InlineData("m_AddedComponents")]
     [InlineData("m_AddedGameObjects")]
-    public void UnsupportedStructuralEditsCannotLeaveEffectiveLodRecords(string field)
+    public void StructuralEditsMarkTheLodRecordsAsNotEffective(string field)
     {
         using var f=new Fixture();f.Put(Scene,Instance("1000").Replace("    m_Modifications:",
             $"    {field}: [{{fileID: {Group}, guid: {Base}, type: 3}}]\n    m_Modifications:"));
-        Assert.Contains("Unsupported prefab structural operation with LODGroup",Assert.Throws<InvalidDataException>(()=>f.Build(Scene)).Message);
+        var group=Assert.IsType<JsonObj>(Assert.Single(LodSource.Summarize(f.Build(Scene))));
+        Assert.Equal(false,group["effectiveSourceKnown"]);
     }
     [Fact]
-    public void UnsupportedMemberStructuralEditsPropagateToEnclosingGroup()
+    public void MemberStructuralEditsPropagateToTheEnclosingGroup()
     {
         using var f=new Fixture();f.Put(Wrapper,Instance("1000",Embedded).Replace("    m_Modifications:",
             $"    m_RemovedComponents: [{{fileID: 23, guid: {Embedded}, type: 3}}]\n    m_Modifications:")+Alias("23","888","23",Embedded));
         f.Put(Base,Text("Base").Replace("- renderer: {fileID: 24}","- renderer: {fileID: 999}")+
             Instance("2000",Wrapper)+Alias("23","999","888",Wrapper).Replace("fileID: 1000}","fileID: 2000}"));
-        Assert.Contains("Unsupported prefab structural operation with LODGroup",Assert.Throws<InvalidDataException>(()=>f.Build()).Message);
+        var group=Assert.IsType<JsonObj>(Assert.Single(LodSource.Summarize(f.Build())));
+        Assert.Equal(false,group["effectiveSourceKnown"]);
     }
     [Fact]
     public void CachedEmbeddedIdentitiesDropVertexAndImagePayloads()
@@ -179,10 +189,12 @@ public class LodSourceTests
     }
     [Theory]
     [InlineData("m_Materials.Array.size","2147483648")]
-    [InlineData("m_Materials.Array.data[2147483647]","")]
-    public void MaterialArrayAdmissionRejectsValuesBeyondUnityInt32Range(string property,string value)
+    [InlineData("m_Materials.Array.data[2147483646]","")]
+    public void AMaterialArrayOfAnImpossibleSizeIsPassedOver(string property,string value)
     {
         using var f=new Fixture();f.Put(Scene,Instance("1000",Base,Mod(Renderer,property,value)));
-        Assert.Contains("Invalid material array",Assert.Throws<InvalidDataException>(()=>f.Build(Scene)).Message);
+        FileStructure st=f.Build(Scene);
+        Assert.StartsWith("prefab.override: Invalid material array",Problems(st));
+        Assert.All(st.Nodes(),n=>Assert.True(n.MaterialRefs.Count<=2));
     }
 }

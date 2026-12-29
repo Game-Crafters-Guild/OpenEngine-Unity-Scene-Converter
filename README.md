@@ -221,14 +221,41 @@ reference illuminance:
   recursively.
 - Expands `PrefabInstance` docs by cloning the source prefab's node tree and
   applying `m_Modification.m_Modifications` (TRS / name / active / renderer
-  flags). Synty "variant" prefabs that wrap an FBX model prefab become a
+  flags / mesh / materials) and the objects and meshes that the instance
+  removes. Synty "variant" prefabs that wrap an FBX model prefab become a
   single mesh node.
-- Mod targets that are Unity hash-computed fileIDs (nested prefab internals)
-  are discriminated via the scene's *stripped* docs: the single unresolvable
-  class-4 `m_CorrespondingSourceObject` fileID per instance is the instance
-  root transform's computed id, so root TRS mods land exactly; other unknown
-  targets are dropped and counted (`dropped deep ...` stats).
+- A change of an instance finds its object in the prefab, in a prefab nested in
+  it (the id of a nested object is computed, so no file has to list it), and at
+  the root of a model. The parts below that root have ids that only the import
+  settings of an older model list: there a part takes changes of its renderer and
+  its mesh, and of its name and whether it is on when no part is below it. Every
+  other change of a part is left out and named.
 - Unity builtin meshes map to engine primitives (Cube/Sphere/Capsule/Plane).
+  The engine has no cylinder and no quad: an object with one of them is left out.
+
+### Parts that cannot be converted
+
+One bad part never stops a scene. The converter leaves out only that part,
+converts everything else, and names the part in the report at the end (and in
+`dropped` of the `--json` summary) with its path in the scene and the reason:
+
+| Kind | What the scene goes without |
+|---|---|
+| `mesh.leftOut` | The mesh of the object: a builtin shape without a counterpart, or an asset that is missing or not readable. The object never shows another mesh in its place |
+| `material.leftOut` | The material, because its file is missing or not readable: the mesh keeps the material of its model |
+| `texture.leftOut` | The texture; its material is converted without it |
+| `lodGroup.leftOut` | The record of the LOD group; its meshes are converted |
+| `prefab.leftOut` | The whole instance: its prefab is missing, not readable, empty, or contains itself |
+| `prefab.override` | One change of the instance, because the converter has no object for it; the prefab's own value stays |
+| `prefab.reference` | One entry of the file that names two objects or a foreign prefab, and the first one stays; or the parent of an object that is above itself |
+| `volume.leftOut` | The volume profile, because it is missing or not readable |
+
+Parts with the same reason share a line, which names the first five and counts
+the others. A part of an object that is switched off is not named, because the
+object is not in the scene. A fault of the machine, such as a full disk, still
+stops the run. A reason that starts with "Fault of the converter" is a defect of
+this program: please report it. Guarded by `tests/left-out-parts.test.mjs` and
+`tests/instance-targets.test.mjs`.
 
 ### Materials
 
@@ -513,7 +540,8 @@ engine tree it always runs.
 
 ```
 npm test    # golden guard tests (transform convention, ambient colour space,
-            # sky pipeline, colour grading, drop reporting, shader refresh)
+            # sky pipeline, colour grading, drop reporting, shader refresh,
+            # left-out parts)
 ```
 
 Tests build synthetic Unity fixtures at runtime, and the numbers that they

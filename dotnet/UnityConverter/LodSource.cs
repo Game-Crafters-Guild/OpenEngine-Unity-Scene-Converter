@@ -39,7 +39,7 @@ internal static class LodSource
     public static UnityObjectReference? Reference(YamlMap? raw, FileStructure scope, string expectedClass)
     {
         if (raw == null || raw.Str("fileID") == "0") return null;
-        string id = raw.Str("fileID") ?? "undefined", guid = (raw.Str("guid") ?? scope.SourceGuid).ToLowerInvariant();
+        string id = raw.Str("fileID") ?? "no id", guid = (raw.Str("guid") ?? scope.SourceGuid).ToLowerInvariant();
         if (!Regex.IsMatch(id, @"^-?[0-9]+$") || !Regex.IsMatch(guid, "^[0-9a-f]{32}$"))
             throw new InvalidDataException($"Invalid source reference {guid}/{id}");
         bool embedded = string.IsNullOrEmpty(raw.Str("guid"));
@@ -68,55 +68,69 @@ internal static class LodSource
         return value == 1;
     }
 
-    public static void ReadGroups(FileStructure st, List<UnityYamlDoc> docs)
+    // `leaveOut(owner node or null, error)` takes a group that cannot be read; the other groups are kept.
+    public static void ReadGroups(FileStructure st, List<UnityYamlDoc> docs, Action<SceneNode?, Exception> leaveOut)
     {
         foreach (UnityYamlDoc doc in docs)
         {
             if (doc.ClassId != "205" || doc.Stripped) continue;
-            YamlMap d = doc.Data ?? new();
-            YamlMap? go = d.Map("m_GameObject");
+            YamlMap? go = doc.Data?.Map("m_GameObject");
             string? id = go?.Str("fileID");
-            string? owner = id != null && string.IsNullOrEmpty(go?.Str("guid")) ? st.AnchorToNode.GetValueOrDefault(id) : null;
-            if (owner == null || st.AnchorTypes.GetValueOrDefault(id!) != "1")
-                throw new InvalidDataException($"Unresolved LODGroup owner {st.SourceGuid}/{doc.Anchor}");
-            if (d.List("m_LODs") is not YamlList levels) throw new InvalidDataException($"Invalid LODGroup m_LODs {doc.Anchor}");
-            YamlMap? p = d.Map("m_LocalReferencePoint");
-            double fadeMode = Numeric(d["m_FadeMode"], "m_FadeMode", 0, 2);
-            if (fadeMode != Math.Truncate(fadeMode)) throw new InvalidDataException("Invalid LODGroup m_FadeMode");
-            var group = new LodSourceGroup
+            string? owner = id != null && string.IsNullOrEmpty(go?.Str("guid")) && st.AnchorTypes.GetValueOrDefault(id) == "1"
+                ? st.AnchorToNode.GetValueOrDefault(id) : null;
+            try
             {
-                Source = new(st.SourceGuid, doc.Anchor), OwnerNodeId = owner,
-                Enabled = Flag(d["m_Enabled"], "m_Enabled"),
-                LocalReferencePoint = [.. new[] { "x", "y", "z" }.Select(k => Numeric(p?[k], $"m_LocalReferencePoint.{k}"))],
-                Size = Numeric(d["m_Size"], "m_Size", 0), FadeMode = fadeMode,
-                AnimateCrossFading = Flag(d["m_AnimateCrossFading"], "m_AnimateCrossFading"),
-                LastLodIsBillboard = Flag(d["m_LastLODIsBillboard"], "m_LastLODIsBillboard"),
-            };
-            foreach (object? item in levels)
-            {
-                if (item is not YamlMap level || level.List("renderers") is not YamlList members)
-                    throw new InvalidDataException($"Invalid LODGroup renderers {group.Levels.Count}");
-                var renderers = new List<LodRenderer>();
-                foreach (object? member in members)
-                {
-                    YamlMap? reference = (member as YamlMap)?.Map("renderer");
-                    string? rendererId = reference?.Str("fileID");
-                    string? node = rendererId != null && string.IsNullOrEmpty(reference?.Str("guid")) ? st.AnchorToNode.GetValueOrDefault(rendererId) : null;
-                    if (node == null || st.AnchorTypes.GetValueOrDefault(rendererId!) is not ("23" or "137"))
-                        throw new InvalidDataException($"Unresolved LODGroup renderer {st.SourceGuid}/{rendererId ?? "undefined"}");
-                    renderers.Add(new(new(st.SourceGuid, rendererId!), node));
-                }
-                group.Levels.Add(new(Numeric(level["screenRelativeHeight"], "screenRelativeHeight", 0, 1),
-                    Numeric(level["fadeTransitionWidth"], "fadeTransitionWidth", 0, 1), renderers));
+                LodSourceGroup group = ReadGroup(st, doc, owner);
+                st.LodGroups.Add(group);
+                st.AnchorToLodGroup[doc.Anchor] = group;
             }
-            st.LodGroups.Add(group);
-            st.AnchorToLodGroup[doc.Anchor] = group;
+            catch (InvalidDataException err)
+            {
+                leaveOut(st.TryGet(owner), err);
+            }
         }
-        if (st.LodGroups.Count > 0 && st.UnsupportedStructuralOperations.Count > 0)
-            throw new InvalidDataException($"Unsupported prefab structural operation with LODGroup records: {string.Join(", ", st.UnsupportedStructuralOperations)}");
     }
 
-    // A nested member may carry unsupported editing even when its file has no LODGroup.
+    private static LodSourceGroup ReadGroup(FileStructure st, UnityYamlDoc doc, string? owner)
+    {
+        YamlMap d = doc.Data ?? new();
+        if (owner == null)
+            throw new InvalidDataException($"Unresolved LODGroup owner {st.SourceGuid}/{doc.Anchor}");
+        if (d.List("m_LODs") is not YamlList levels) throw new InvalidDataException($"Invalid LODGroup m_LODs {doc.Anchor}");
+        YamlMap? p = d.Map("m_LocalReferencePoint");
+        double fadeMode = Numeric(d["m_FadeMode"], "m_FadeMode", 0, 2);
+        if (fadeMode != Math.Truncate(fadeMode)) throw new InvalidDataException("Invalid LODGroup m_FadeMode");
+        var group = new LodSourceGroup
+        {
+            Source = new(st.SourceGuid, doc.Anchor), OwnerNodeId = owner,
+            Enabled = Flag(d["m_Enabled"], "m_Enabled"),
+            LocalReferencePoint = [.. new[] { "x", "y", "z" }.Select(k => Numeric(p?[k], $"m_LocalReferencePoint.{k}"))],
+            Size = Numeric(d["m_Size"], "m_Size", 0), FadeMode = fadeMode,
+            AnimateCrossFading = Flag(d["m_AnimateCrossFading"], "m_AnimateCrossFading"),
+            LastLodIsBillboard = Flag(d["m_LastLODIsBillboard"], "m_LastLODIsBillboard"),
+        };
+        foreach (object? item in levels)
+        {
+            if (item is not YamlMap level || level.List("renderers") is not YamlList members)
+                throw new InvalidDataException($"Invalid LODGroup renderers {group.Levels.Count}");
+            var renderers = new List<LodRenderer>();
+            foreach (object? member in members)
+            {
+                YamlMap? reference = (member as YamlMap)?.Map("renderer");
+                string? rendererId = reference?.Str("fileID");
+                string? node = rendererId != null && string.IsNullOrEmpty(reference?.Str("guid")) ? st.AnchorToNode.GetValueOrDefault(rendererId) : null;
+                if (node == null || st.AnchorTypes.GetValueOrDefault(rendererId!) is not ("23" or "137"))
+                    throw new InvalidDataException($"Unresolved LODGroup renderer {st.SourceGuid}/{rendererId ?? "no id"}");
+                renderers.Add(new(new(st.SourceGuid, rendererId!), node));
+            }
+            group.Levels.Add(new(Numeric(level["screenRelativeHeight"], "screenRelativeHeight", 0, 1),
+                Numeric(level["fadeTransitionWidth"], "fadeTransitionWidth", 0, 1), renderers));
+        }
+        return group;
+    }
+
+    // An instance that adds or removes objects can change what a group selects, and no record is adjusted for it.
+    // The note goes through nested members even if their own file has no group.
     public static void RecordStructuralOperations(FileStructure st, FileStructure sub, UnityYamlDoc doc)
     {
         st.UnsupportedStructuralOperations.AddRange(sub.UnsupportedStructuralOperations);
@@ -126,7 +140,7 @@ internal static class LodSource
                     st.UnsupportedStructuralOperations.Add($"{st.SourceGuid}/{doc.Anchor}:{key}");
     }
 
-    public static (Dictionary<LodSourceGroup, LodSourceGroup> Clones, HashSet<YamlMap> Handled) CloneGroups(
+    public static (Dictionary<LodSourceGroup, LodSourceGroup> Clones, HashSet<YamlMap> Handled, List<string> Problems) CloneGroups(
         FileStructure st, FileStructure sub, Dictionary<string, string> map, string instanceId, YamlList? modifications)
     {
         var clones = new Dictionary<LodSourceGroup, LodSourceGroup>();
@@ -137,6 +151,7 @@ internal static class LodSource
             st.LodGroups.Add(clone);
         }
         var handled = new HashSet<YamlMap>();
+        var problems = new List<string>();
         foreach (object? raw in modifications ?? [])
         {
             if (raw is not YamlMap mod) continue;
@@ -148,11 +163,18 @@ internal static class LodSource
                 if (mod.Str("propertyPath")?.StartsWith("m_LODs", StringComparison.Ordinal) == true ||
                     mod.Str("propertyPath")?.StartsWith("m_LocalReferencePoint", StringComparison.Ordinal) == true ||
                     mod.Str("propertyPath") is "m_Size" or "m_FadeMode" or "m_AnimateCrossFading" or "m_LastLODIsBillboard")
-                    throw new InvalidDataException($"Unresolved LODGroup override {target?.Str("guid") ?? "undefined"}/{id ?? "undefined"}");
+                {
+                    problems.Add($"Unresolved LODGroup override {id ?? "no id"}");
+                    handled.Add(mod);
+                }
                 continue;
             }
             if (target?.Str("guid")?.ToLowerInvariant() != sub.SourceGuid)
-                throw new InvalidDataException($"LODGroup override target is outside prefab {sub.SourceGuid}");
+            {
+                problems.Add($"LODGroup override target {target?.Str("guid") ?? "no guid"}/{id} is outside the prefab");
+                handled.Add(mod);
+                continue;
+            }
             clones[group].UnsupportedOverrides.Add(new JsonObj
             {
                 ["instance"] = RefJson(new(st.SourceGuid, instanceId)), ["target"] = RefJson(new(sub.SourceGuid, id!)),
@@ -161,7 +183,7 @@ internal static class LodSource
             });
             handled.Add(mod);
         }
-        return (clones, handled);
+        return (clones, handled, problems);
     }
 
     public static List<string> UnsupportedBindings(SceneNode node)
@@ -209,6 +231,7 @@ internal static class LodSource
             })),
         })),
         ["unsupportedOverrides"] = new JsonArr(g.UnsupportedOverrides),
-        ["effectiveSourceKnown"] = g.UnsupportedOverrides.Count == 0, ["runtimeSelectionSupported"] = false,
+        ["effectiveSourceKnown"] = g.UnsupportedOverrides.Count == 0 && st.UnsupportedStructuralOperations.Count == 0,
+        ["runtimeSelectionSupported"] = false,
     }));
 }

@@ -13,6 +13,7 @@
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const { writeFile } = require('./write-file');
 
 function isUnityPackageFile(p) {
     try { if (!fs.statSync(p).isFile()) return false; } catch { return false; }
@@ -104,7 +105,7 @@ function extractUnityPackage(file, destDir) {
         if (!(path.resolve(dir) + path.sep).startsWith(rootPrefix))
             throw new Error(`unitypackage entry escapes extraction dir: ${name}`);
         fs.mkdirSync(dir, { recursive: true });
-        fs.writeFileSync(path.join(dir, m[2]), body);
+        writeFile(path.join(dir, m[2]), body);
     });
     return destDir;
 }
