@@ -28,11 +28,26 @@ test('a change of the root of a model applies when a prefab wraps the model', ()
     assert.doesNotMatch(entities.get('Unchanged'), /material|shadowCasting = Off/);
 });
 
+test('a change of a model with ids of the older kind goes to the object that the import settings list', () => {
+    assert.equal([...entities.keys()].some(name => name.startsWith('ChestOff') || name === 'SM_Chest_Lock'), false); // off
+    assert.match(entities.get('Chest'), /position = \(2, 0, 0\)[^]*rotation = \(0, 0, 0, 1\)[^]*shadowCasting = Off/);
+    assert.doesNotMatch(entities.get('Chest'), /material/);
+    // The lid keeps its place. It has a part, so it stays when it is switched off: the report names both.
+    assert.match(entities.get('SM_Chest_Lid'), /position = \(0, 1, 0\)[^]*material = \[path="Materials_Unity\/Paint__/);
+    assert.match(entities.get('Stool'), /position = \(4, 0, 0\)[^]*enabled = false/);
+});
+
+test('a model whose objects are above each other converts', () => {
+    assert.equal(entities.has('Knot') && entities.has('SM_Knot_End'), true);
+});
+
 test('a change that names no object is left out and named, and one that the converter does not use is not named', () => {
     assert.match(entities.get('Unchanged'), /position = \(0, 0, 0\)/);
     assert.deepEqual(report, [
-        'prefab.override: Unchanged: No file lists the object with the changed m_IsActive (Assets/Prefabs/Lantern.prefab)',
-        'prefab.override: Unchanged: No file lists the object with the changed m_LocalPosition.y (Assets/Prefabs/Lantern.prefab)',
-        'prefab.override: Unchanged: No file lists the object with the changed m_Materials (Assets/Prefabs/Lantern.prefab)',
+        'prefab.override: Chest: The converter has no object for the changed m_IsActive (Assets/Models/SM_Chest.fbx)',
+        'prefab.override: Chest: The converter has no object for the changed m_LocalPosition.y (Assets/Models/SM_Chest.fbx)',
+        'prefab.override: Unchanged: The converter has no object for the changed m_IsActive (Assets/Prefabs/Lantern.prefab)',
+        'prefab.override: Unchanged: The converter has no object for the changed m_LocalPosition.y (Assets/Prefabs/Lantern.prefab)',
+        'prefab.override: Unchanged: The converter has no object for the changed m_Materials (Assets/Prefabs/Lantern.prefab)',
     ]);
 });

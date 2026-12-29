@@ -226,10 +226,10 @@ reference illuminance:
   model prefab become a single mesh node.
 - A change of an instance finds its object in the prefab, in a prefab nested in
   it (the id of a nested object is computed, so no file has to list it), and at
-  the root of a model. The other objects of a model have ids that no file lists:
-  a change of one of them is left out and named. For a model with ids of an
-  older kind, the first change of the name or the place goes to the root, and
-  every change does when the prefab holds only that model.
+  the root of a model. The parts below that root have ids that only the import
+  settings of an older model list: there a part takes changes of its renderer and
+  its mesh, and of its name and whether it is on when no part is below it. Every
+  other change of a part is left out and named.
 - Unity builtin meshes map to engine primitives (Cube/Sphere/Capsule/Plane).
   The engine has no cylinder and no quad: an object with one of them is left out.
 
@@ -246,7 +246,7 @@ converts everything else, and names the part in the report at the end (and in
 | `texture.leftOut` | The texture; its material is converted without it |
 | `lodGroup.leftOut` | The record of the LOD group; its meshes are converted |
 | `prefab.leftOut` | The whole instance: its prefab is missing, not readable, empty, or contains itself |
-| `prefab.override` | One change of the instance that names nothing in the prefab; the prefab's own value stays |
+| `prefab.override` | One change of the instance, because the converter has no object for it; the prefab's own value stays |
 | `prefab.reference` | One entry of the file that names two objects or a foreign prefab, and the first one stays; or the parent of an object that is above itself |
 | `volume.leftOut` | The volume profile, because it is missing or not readable |
 

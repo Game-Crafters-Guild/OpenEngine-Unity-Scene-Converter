@@ -167,11 +167,7 @@ internal static class SceneStructure
             var fbxSt = new FileStructure { IsFbx = true, SourceGuid = unityGuid };
             fbxSt.Add(root);
             fbxSt.RootIds.Add(root.Id);
-            foreach ((string type, string id) in kModelRootIds)
-            {
-                fbxSt.AnchorToNode[id] = root.Id;
-                fbxSt.AnchorTypes[id] = type;
-            }
+            var parts = new List<ModelPart>();
             if (!root.NonStaticFbx)
             {
                 if (!G.FbxNodeCache.TryGetValue(unityGuid, out List<FbxScanner.MeshNode>? scan))
@@ -179,11 +175,12 @@ internal static class SceneStructure
                     scan = FbxScanner.ScanFbxMeshNodes(LeftOutParts.AssetFile(pkgEntry));
                     G.FbxNodeCache[unityGuid] = scan;
                 }
-                if (scan != null && scan.Count > 1)
+                if (scan is { Count: > 0 })
                 {
                     FbxScanner.MeshNode rootScan = scan.FirstOrDefault(n => n.Name == stem)
                         ?? scan.FirstOrDefault(n => n.Parent == null)
                         ?? scan[0];
+                    parts.Add(new ModelPart(rootScan.Name, root.Id, IsBody: true, HasParts: false));
                     foreach (FbxScanner.MeshNode sn in scan)
                     {
                         if (sn == rootScan || FbxScanner.kFbxAuxNodeRe.IsMatch(sn.Name)) continue;
@@ -200,10 +197,12 @@ internal static class SceneStructure
                         child.Order = fbxSt.Count;
                         fbxSt.Add(child);
                         root.Children.Add(child.Id);
+                        parts.Add(new ModelPart(sn.Name, child.Id, IsBody: false, HasParts: sn.HasParts));
                         G.Stats.FbxSubPartNodes++;
                     }
                 }
             }
+            IndexModelIds(fbxSt, pkgEntry, parts);
             ctx.StructureCache[unityGuid] = fbxSt;
             return fbxSt;
         }
@@ -542,6 +541,47 @@ internal static class SceneStructure
     private static readonly (string Type, string Id)[] kModelRootIds =
         [("1", "919132149155446097"), ("4", "-8679921383154817045"), ("23", "-7511558181221131132")];
 
+    // `100002: Lid`, or since 2019 `1: 100002` with `second: Lid` in the next line.
+    private static readonly Regex kModelIdRe = new(@"^ +([0-9]+): (?:(-?[0-9]+)\r?\n +second: )?(.*)$", RegexOptions.Multiline | RegexOptions.Compiled);
+    private static readonly Regex kNewerModelIdsRe = new(@"^ +fileIdsGeneration: 2\r?$", RegexOptions.Multiline | RegexOptions.Compiled);
+
+    // A mesh of a model.
+    private sealed record ModelPart(string Name, string NodeId, bool IsBody, bool HasParts);
+
+    // The ids that a model gives to its objects. A model with ids of the older kind lists them in its import settings,
+    // with the name of each object; the class is in the id. Of the newer kind, only the ids at the root are known.
+    private static void IndexModelIds(FileStructure st, PkgEntry entry, List<ModelPart> parts)
+    {
+        string settingsFile = Js.PathJoin(entry.Dir, "asset.meta");
+        string settings = File.Exists(settingsFile) ? Js.ReadFileUtf8(settingsFile) : "";
+        foreach ((string rootType, string rootId) in kModelRootIds) Index(rootId, rootType, st.RootIds[0]);
+        st.IsRootListed = kNewerModelIdsRe.IsMatch(settings);
+        foreach (Match match in kModelIdRe.Matches(settings))
+        {
+            string first = match.Groups[1].Value, name = match.Groups[3].Value.Trim();
+            string id = match.Groups[2].Success ? match.Groups[2].Value : first;
+            string type = match.Groups[2].Success ? first : first.Length > 5 ? first[..^5] : "";
+            bool isRenderer = type is "23" or "33" or "137";
+            if (name == "//RootNode")
+            {
+                st.IsRootListed = true;
+                if (isRenderer || type is "1" or "4") Index(id, type, st.RootIds[0]);
+                continue;
+            }
+            List<ModelPart> named = parts.FindAll(p => p.Name == name);
+            if (named.Count != 1) continue;
+            // The node of a part has its place in the model, not in its parent, and the parts below it are beside it: a
+            // change of the place, or of a part with parts, has no counterpart.
+            if (isRenderer || (type == "1" && !named[0].IsBody && !named[0].HasParts)) Index(id, type, named[0].NodeId);
+        }
+
+        void Index(string id, string type, string nodeId)
+        {
+            st.AnchorToNode[id] = nodeId;
+            st.AnchorTypes[id] = type;
+        }
+    }
+
     // The id of an object of a nested prefab in the file that nests it, and back: the operation is its own inverse.
     private static string NestedId(string source, string instance) =>
         ((BigInteger.Parse(source) ^ BigInteger.Parse(instance)) & ((BigInteger.One << 63) - 1)).ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -584,10 +624,10 @@ internal static class SceneStructure
         return default;
     }
 
-    // True when the root is an object of a file: a target that no file lists is then another object. A model can have
-    // ids of an older kind, which no file lists.
+    // True when a file lists the root: a target that no file lists is then another object. Only a model without import
+    // settings does not list it.
     private static bool IsRootListed(FileStructure st) =>
-        st.InstanceClones?.Values.FirstOrDefault(i => i.RootCloneId == st.RootIds[0]) is { } inst ? IsRootListed(inst.Sub) : !st.IsFbx;
+        st.InstanceClones?.Values.FirstOrDefault(i => i.RootCloneId == st.RootIds[0]) is { } inst ? IsRootListed(inst.Sub) : !st.IsFbx || st.IsRootListed;
 
     // True for a component that has no node, such as a collider or a script. A target that no file lists is not one: the
     // caller may take it for the root.
@@ -885,7 +925,7 @@ internal static class SceneStructure
                     if (node == null)
                     {
                         G.Stats.DroppedMaterialOverrides += rec.Slots.Values.Count(v => v != null);
-                        LeaveOverrideOut("No file lists the object with the changed m_Materials");
+                        LeaveOverrideOut("The converter has no object for the changed m_Materials");
                         continue;
                     }
                     if (rec.Size is int size)
@@ -967,7 +1007,7 @@ internal static class SceneStructure
                     else if (rootTransformCorr != null) G.Stats.DroppedDeepTrsOverrides++;
                     else G.Stats.ModTargetConflicts++;
                     if (groupMods.Any(m => m.PropertyPath == "m_IsActive" && !Truthy01(m.Value))) G.Stats.DroppedDeepActiveDisables++;
-                    LeaveOverrideOut($"No file lists the object with the changed {string.Join(", ", used)}");
+                    LeaveOverrideOut($"The converter has no object for the changed {string.Join(", ", used)}");
                     continue;
                 }
                 if (hasTrs) rootTrsApplied = true;

@@ -21,6 +21,7 @@ internal static class FbxScanner
         public required string Name;
         public string? Parent;
         public double[] Offset = [0, 0, 0];
+        public bool HasParts; // another mesh is below it
     }
 
     private sealed class FbxNode
@@ -159,6 +160,7 @@ internal static class FbxScanner
         public double[] Pivot = [0, 0, 0];
         public string? Parent;
         public bool Mesh;
+        public bool HasParts;
         public double[]? Offset;
     }
 
@@ -245,11 +247,15 @@ internal static class FbxScanner
         {
             if (accCache.TryGetValue(id, out double[]? cached)) return cached;
             Model m = models[id];
+            accCache[id] = [0, 0, 0]; // ends a circle of parents, which only a damaged file has
             double[] par = m.Parent != null ? AccLclT(m.Parent) : [0, 0, 0];
             double[] v = [par[0] + m.LclT[0], par[1] + m.LclT[1], par[2] + m.LclT[2]];
             accCache[id] = v;
             return v;
         }
+        foreach (Model m in models.Values.Where(m => m.Mesh))
+            for (string? above = m.Parent; above != null && !models[above].HasParts; above = models[above].Parent)
+                models[above].HasParts = true;
         var result = new List<MeshNode>();
         foreach (string id in modelOrder)
         {
@@ -257,7 +263,7 @@ internal static class FbxScanner
             if (!m.Mesh) continue;
             double[] a = AccLclT(m.Id);
             m.Offset = [(a[0] + m.Pivot[0]) * cm, (a[1] + m.Pivot[1]) * cm, (a[2] + m.Pivot[2]) * cm];
-            result.Add(new MeshNode { Id = m.Id, Name = m.Name, Parent = m.Parent, Offset = m.Offset });
+            result.Add(new MeshNode { Id = m.Id, Name = m.Name, Parent = m.Parent, Offset = m.Offset, HasParts = m.HasParts });
         }
         return result;
     }

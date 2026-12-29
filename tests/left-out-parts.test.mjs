@@ -1,5 +1,6 @@
 // One part of a scene that cannot be converted never stops the scene: it is left out, everything else is converted, and
 // the report names the part by its path with the reason. The package is made up; the C# suite reads the same files.
+import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -62,6 +63,14 @@ test('a fault of the machine stops the run: here the project cannot take the cop
     });
     assert.notEqual(blocked.status, 0);
     assert.match(blocked.stderr, /Models_Unity/);
+});
+
+test('a full disk stops the run, and the error names the file', context => {
+    const require = createRequire(import.meta.url), { writeFile } = require('../src/write-file.js');
+    context.mock.method(require('fs'), 'writeFileSync', () => {
+        throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC', syscall: 'write' });
+    });
+    assert.throws(() => writeFile('project/assets/Town.scene', ''), { syscall: 'write', message: /no space left on device.*project\/assets\/Town\.scene/ });
 });
 
 test('an object or a mesh that an instance removes is not in the scene', () => {

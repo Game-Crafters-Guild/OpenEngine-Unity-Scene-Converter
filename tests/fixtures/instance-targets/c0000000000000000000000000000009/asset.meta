@@ -1,0 +1,20 @@
+fileFormatVersion: 2
+guid: c0000000000000000000000000000009
+ModelImporter:
+  serializedVersion: 20300
+  internalIDToNameTable:
+  - first:
+      1: 100002
+    second: //RootNode
+  - first:
+      4: 400002
+    second: //RootNode
+  - first:
+      23: 2300002
+    second: //RootNode
+  - first:
+      33: 3300002
+    second: //RootNode
+  externalObjects: {}
+  meshes:
+    fileIdsGeneration: 1
