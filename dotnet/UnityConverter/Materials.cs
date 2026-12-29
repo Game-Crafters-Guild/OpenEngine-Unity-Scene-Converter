@@ -422,6 +422,10 @@ internal static class Materials
         // A foliage shader that keeps leaf and wood apart has a texture for each, whatever its own guid is.
         if (info.TexSlots.Contains("_Leaf_Texture") && info.TexSlots.Contains("_Trunk_Texture"))
             return new MatClass { Family = "Foliage", Mappable = true, Surface = "foliage", Note = "leaf and wood by vertex color; wind not converted" };
+        // A water shader has a color for shallow and one for deep water, whatever its guid is. A shader for a clear solid
+        // has the two colors too, but not the opacity of the water.
+        if (info.Color("_Shallow_Color") != null && info.Color("_Deep_Color") != null && info.Float("_Base_Opacity") != null)
+            return new MatClass { Family = "Water", Mappable = true, Surface = "standard_pbr", Note = "one color, that of deep water" };
         string guidLabel = info.ShaderGuid ?? "null";
         string label = "Unknown(" + (guidLabel.Length > 8 ? guidLabel[..8] : guidLabel) + ")";
         if (HasAutoNamedProps(info) && !HasRecognizableSlot(info))
@@ -477,7 +481,11 @@ internal static class Materials
         doc["surfaceShader"] = "Surfaces/standard_pbr.glsl";
         doc["ignoreVertexColor"] = true;
 
-        double[] baseCol = f.Color("_BaseColor") ?? f.Color("_Color") ?? [1, 1, 1, 1];
+        // A surface has one color. The deep one is that of most of a lake, and `_Color` is left from another shader.
+        bool isWater = cls?.Family == "Water";
+        if (isWater) G.NoteDropped("material", $"Water {materialName}: the color of deep water is converted; the color of shallow water, the foam and the waves are not", ctx.Verbose);
+        double[] baseCol = isWater ? [.. f.Color("_Deep_Color")!.Take(3), f.Float("_Base_Opacity")!.Value]
+            : f.Color("_BaseColor") ?? f.Color("_Color") ?? [1, 1, 1, 1];
         bool hasUrpAuthoring = f.Float("_Surface") != null || f.Float("_AlphaClip") != null;
         bool transparent = kw.Contains("_SURFACE_TYPE_TRANSPARENT") || kw.Contains("_ALPHABLEND_ON")
             || kw.Contains("_ALPHAPREMULTIPLY_ON") || kw.Contains("_BUILTIN_SURFACE_TYPE_TRANSPARENT")

@@ -3283,6 +3283,10 @@ function triplanarToggleOn(floats, name) {
     return v === 1;
 }
 
+// True for a water shader with a color for shallow and one for deep water, whatever its guid is. A shader for a clear
+// solid has the two colors too, but not the opacity of the water.
+const isWaterShader = (info) => !!(info.colors._Shallow_Color && info.colors._Deep_Color) && info.floats._Base_Opacity !== undefined;
+
 // { family, mappable, note?, reason? }. Known GUIDs win; an unknown GUID whose
 // props are all auto-named node handles with nothing recognizable falls back.
 function classifyMaterial(info, name) {
@@ -3319,6 +3323,8 @@ function classifyMaterial(info, name) {
     // A foliage shader that keeps leaf and wood apart has a texture for each, whatever its own guid is.
     if (info.texSlots.has('_Leaf_Texture') && info.texSlots.has('_Trunk_Texture'))
         return { family: 'Foliage', mappable: true, surface: 'foliage', note: 'leaf and wood by vertex color; wind not converted' };
+    if (isWaterShader(info))
+        return { family: 'Water', mappable: true, surface: 'standard_pbr', note: 'one color, that of deep water' };
     const label = 'Unknown(' + (info.shaderGuid || 'null').slice(0, 8) + ')';
     if (hasAutoNamedProps(info) && !hasRecognizableSlot(info))
         return { family: label, mappable: false, reason: 'auto-named ShaderGraph properties' };
@@ -3381,7 +3387,10 @@ function buildMaterialDoc(ctx, info, materialName, cls) {
         ignoreVertexColor: true,
     };
 
-    const baseCol = c._BaseColor || c._Color || [1, 1, 1, 1];
+    // A surface has one color. The deep one is that of most of a lake, and `_Color` is left from another shader.
+    const isWater = cls?.family === 'Water';
+    if (isWater) noteDropped('material', `Water ${materialName}: the color of deep water is converted; the color of shallow water, the foam and the waves are not`, ctx.verbose);
+    const baseCol = isWater ? [...c._Deep_Color.slice(0, 3), f._Base_Opacity] : c._BaseColor || c._Color || [1, 1, 1, 1];
     // Explicit authoring wins. URP/ShaderGraph materials carry _Surface (0 = opaque,
     // 1 = transparent) and _AlphaClip; when either is present, the legacy Standard
     // float (_Mode) and the tint's alpha channel are stale corpus noise, not intent.
