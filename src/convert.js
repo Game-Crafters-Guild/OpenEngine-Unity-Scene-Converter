@@ -1667,12 +1667,12 @@ function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
             leaveOverrideOut(`Mesh override target ${target?.guid ?? 'no guid'}/${lodSource.idText(target)} is outside the prefab`);
             continue;
         }
-        // A mesh collider (64), a skinned renderer (137), and a particle renderer (199) are not converted.
         const { nodeId, type, removed, object } = targetOf(sub, target.fileID);
-        if (removed || ['64', '137', '199'].includes(findDocument(sub, target.fileID)?.classId ?? type ?? object?.type)) continue;
+        // A mesh collider (64) is not converted, nor a skinned (137) or a particle renderer (199) of a prefab.
+        if (removed || object?.type === '64' || ['64', '137', '199'].includes(findDocument(sub, target.fileID)?.classId)) continue;
         let node = nodeId && type === '33' ? st.nodes.get(map.get(nodeId)) : null;
         if (!node && !object && !hasAllIds(sub) && isSingleModel(sub) && !findDocument(sub, target.fileID)) node = rootClone;
-        if (!node && isOutdated(target.fileID, object)) continue;
+        if (!node && !nodeId && isOutdated(target.fileID, object)) continue;
         if (!node) {
             leaveOverrideOut(`Unresolved MeshFilter override ${lodSource.idText(target)}, so the mesh of the prefab stays`);
         } else if (!m.objectReference || m.objectReference.fileID === undefined) {

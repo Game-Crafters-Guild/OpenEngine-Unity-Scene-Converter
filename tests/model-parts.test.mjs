@@ -29,6 +29,7 @@ test('a change without an object is named, and no other object takes it', () => 
     assert.deepEqual(report.filter(line => /^(prefab\.|lodGroup\.levelMaterial)/.test(line)), [
         'prefab.override: Moved: The converter has no object for the changed m_IsActive of Wheels (Assets/Models/SM_Cart.fbx)',
         'prefab.override: Moved: The converter has no object for the changed m_LocalPosition.x of SM_Cart_Tür (Assets/Models/SM_Cart.fbx)',
+        'prefab.override: Moved: Unresolved MeshFilter override -5744305917784895833, so the mesh of the prefab stays (Assets/Models/SM_Cart.fbx)',
         'prefab.override: Outdated: No object has the id -3037436221236286565 or -2018819448776146602 or 6013834695561384078 or -8755093868958725265, so the change is left out; most likely an earlier version of the file had the object (Assets/Models/SM_Cart.fbx)',
         'prefab.override: Twins: The converter has no object for the changed m_Materials (Assets/Models/SM_Twins.fbx)',
         'lodGroup.levelMaterial: Grass and moss, Far moss, Bush/Near: A later level has a material of its own, and the engine draws it with the material of the first level',

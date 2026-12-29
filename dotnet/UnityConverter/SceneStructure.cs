@@ -934,11 +934,11 @@ internal static class SceneStructure
             }
             UnityYamlDoc? targetDoc = FindDocument(sub, m.Target);
             (string? nodeId, string? type, bool removed, ModelObjectWithoutNode? modelObject) = TargetOf(sub, m.Target);
-            // A mesh collider (64), a skinned renderer (137), and a particle renderer (199) are not converted.
-            if (removed || (targetDoc?.ClassId ?? type ?? modelObject?.Type) is "64" or "137" or "199") continue;
+            // A mesh collider (64) is not converted, nor a skinned (137) or a particle renderer (199) of a prefab.
+            if (removed || modelObject?.Type == "64" || targetDoc?.ClassId is "64" or "137" or "199") continue;
             SceneNode? node = nodeId != null && type == "33" ? st.TryGet(map.GetValueOrDefault(nodeId)) : null;
             if (node == null && modelObject == null && targetDoc == null && !HasAllIds(sub) && IsSingleModel(sub)) node = rootClone;
-            if (node == null && m.Target != null && IsOutdated(m.Target, modelObject)) continue;
+            if (node == null && nodeId == null && m.Target != null && IsOutdated(m.Target, modelObject)) continue;
             if (node == null)
             {
                 LeaveOverrideOut($"Unresolved MeshFilter override {m.Target ?? "no id"}, so the mesh of the prefab stays");

@@ -230,8 +230,8 @@ reference illuminance:
   the id in a newer model is a hash of the path of the object. A part of a model
   takes changes of its renderer and its mesh, and of its name and whether it is
   on when no part is below it. Every other change of a part, such as its place,
-  is left out and named. A change with an id that no object has is named too: it
-  does nothing in the source either.
+  is left out and named. A change with an id that no object has is named too:
+  most likely an earlier version of the file had the object.
 - An object shows the mesh that its reference names. An older model lists the ids
   of its meshes in its import settings, and the id in a newer model is a hash of
   the name of the mesh. The name of the object decides only when the model has no
@@ -257,7 +257,7 @@ converts everything else, and names the part in the report at the end (and in
 | `lodGroup.leftOut` | The record of the LOD group; its meshes are converted |
 | `lodGroup.levelMaterial` | The material of a later level of the object, for example of a card far away: the engine draws all levels of a mesh with the material of the first one |
 | `prefab.leftOut` | The whole instance: its prefab is missing, not readable, empty, or contains itself |
-| `prefab.override` | One change of the instance, because the converter has no object for it; the prefab's own value stays. Or nothing, when the line says that no object has the id |
+| `prefab.override` | One change of the instance, because the converter has no object for it; the prefab's own value stays. Most likely nothing, when the line says that no object has the id |
 | `prefab.reference` | One entry of the file that names two objects or a foreign prefab, and the first one stays; or the parent of an object that is above itself |
 | `volume.leftOut` | The volume profile, because it is missing or not readable |
 
