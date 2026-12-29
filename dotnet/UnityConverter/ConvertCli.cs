@@ -494,7 +494,7 @@ internal static class ConvertCli
         }
         G.Log($"skipped cameras:           {s.SkippedCameras}");
         G.Log($"skipped particle systems:  {s.SkippedParticles}");
-        G.Log($"lod groups seen:           {s.LodGroups}");
+        G.Log($"lod groups seen:           {s.LodGroups} (meshes of later levels left out: {s.LaterLevelMeshes}; an engine mesh has its own levels)");
         G.Log($"fbx sub-part nodes emitted:{s.FbxSubPartNodes} (multi-node prop children: glass/lids/drawers/arms)");
         G.Log($"mod-target root fallbacks: {s.ModTargetFallbacks}");
         G.Log($"mod-target conflicts:      {s.ModTargetConflicts}");

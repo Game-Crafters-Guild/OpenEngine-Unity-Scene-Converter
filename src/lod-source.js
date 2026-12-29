@@ -148,6 +148,21 @@ function cloneGroups(st, sub, map, instanceId, modifications) {
     return { clones, handled, problems };
 }
 
+// The source shows one level of a group at a time, and a mesh of the engine has its own levels. So only the first level
+// that has a mesh is converted. This gives the mesh objects of the other levels. A group that is off shows all of them,
+// and so does one whose members a prefab instance changes, because these are not known.
+const kMembersRe = /^(m_Enabled$|m_LODs\.Array\.(size$|data\[\d+\]\.renderers))/;
+function meshesOfLaterLevels(st, isMeshNode) {
+    const later = new Set();
+    for (const group of st.lodGroups) {
+        if (!group.enabled || group.unsupportedOverrides.some(change => kMembersRe.test(change.propertyPath))) continue;
+        const levels = group.levels.map(level => level.renderers.map(member => st.nodes.get(member.nodeId)).filter(isMeshNode));
+        const converted = levels.find(nodes => nodes.length) ?? [];
+        for (const node of levels.flat()) if (!converted.includes(node)) later.add(node);
+    }
+    return later;
+}
+
 function unsupportedBindings(node) {
     const result = [];
     if (node.meshRef?.embedded) result.push(`embedded Mesh ${node.meshRef.guid}/${node.meshRef.fileID} v${node.meshRef.serializedVersion}`);
@@ -171,4 +186,4 @@ function summarize(st) {
     }));
 }
 
-module.exports = { indexDocuments, idText, sourceReference, readGroups, cloneGroups, recordStructuralOperations, unsupportedBindings, summarize };
+module.exports = { indexDocuments, idText, sourceReference, readGroups, cloneGroups, recordStructuralOperations, meshesOfLaterLevels, unsupportedBindings, summarize };

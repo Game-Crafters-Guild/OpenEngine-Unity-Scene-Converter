@@ -143,8 +143,8 @@ internal static class Emitter
     public static string SanitizeName(string s) =>
         kSanitizeNewlinesRe.Replace(kSanitizeQuotesRe.Replace(s, "'"), " ");
 
-    public static string MeshMatchName(string? s) =>
-        SanitizeName(kMeshNameSuffixRe.Replace(s ?? "", "", 1));
+    // The name of an object without the number that tells it from others, as in "Door (1)".
+    public static string WithoutNumber(string? s) => kMeshNameSuffixRe.Replace(s ?? "", "", 1);
 
     // --------------------------------------------------------- ambient -----
     public static double[] LinearizeAmbientColor(double[] c)
@@ -337,7 +337,10 @@ internal static class Emitter
         foreach (string r in st.RootIds) ReportProblems(r);
         foreach (SceneNode node in st.Nodes()) foreach (string reason in LodSource.UnsupportedBindings(node))
             G.NoteDropped("renderer.embeddedSource", $"{node.Name}: {reason}; renderer omitted", ctx.Verbose);
-        bool IsMeshNode(SceneNode n) => LodSource.UnsupportedBindings(n).Count == 0 && ((n.MeshRef != null && !n.Skinned && !n.NonStaticFbx) || n.MeshPrimitive != null);
+        bool HasMesh(SceneNode n) => LodSource.UnsupportedBindings(n).Count == 0 && ((n.MeshRef != null && !n.Skinned && !n.NonStaticFbx) || n.MeshPrimitive != null);
+        HashSet<SceneNode> laterLevels = LodSource.MeshesOfLaterLevels(st, HasMesh);
+        G.Stats.LaterLevelMeshes += laterLevels.Count;
+        bool IsMeshNode(SceneNode n) => HasMesh(n) && !laterLevels.Contains(n);
 
         void CountSubtreeSkips(string nid)
         {
@@ -480,10 +483,11 @@ internal static class Emitter
             {
                 emitted.UniqueFbx.Add(n.MeshRef!.Guid);
                 AssetRef? refAsset = Resolvers.MeshAssetOrLeaveOut(ctx, n.MeshRef, st.ObjectPath(nid));
-                if (refAsset != null)
+                string? mn = refAsset == null ? null : refAsset.MeshName ?? LeftOutParts.ConvertOrLeaveOut(ctx,
+                    $"{n.MeshRef.Guid}/{n.MeshRef.FileId}/{n.MeshName}", "mesh.leftOut", st.ObjectPath(nid), () => Resolvers.ModelMeshName(ctx, n.MeshRef, n.MeshName ?? ""));
+                if (refAsset != null && mn != null)
                 {
                     output.Add($"MeshRenderer.meshAsset = [path=\"{refAsset.Path}\" guid=\"{refAsset.Guid}\"]");
-                    string mn = refAsset.MeshName ?? MeshMatchName(n.MeshName);
                     double partCount = refAsset.PartCount ?? n.MatCount;
                     if (refAsset.MeshName != null && Enumerable.Range(0, (int)partCount).Any(i => string.IsNullOrEmpty(n.GetMatGuid(i))))
                         G.NoteDropped("mesh.defaultMaterials", $"{n.MeshRef.Guid}/{n.MeshRef.FileId}: inherited renderer defaults unavailable; unassigned slots retain GLB placeholders", ctx.Verbose);

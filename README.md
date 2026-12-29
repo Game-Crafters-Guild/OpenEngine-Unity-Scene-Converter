@@ -230,6 +230,11 @@ reference illuminance:
   settings of an older model list: there a part takes changes of its renderer and
   its mesh, and of its name and whether it is on when no part is below it. Every
   other change of a part is left out and named.
+- An object shows the mesh that its reference names. An older model lists the ids
+  of its meshes in its import settings, and the id in a newer model is a hash of
+  the name of the mesh. The name of the object decides only when the model has no
+  mesh with the id. A name goes without its level ("Tree" for "Tree_LOD0"),
+  because the import of the engine puts the levels of a mesh into one mesh.
 - Unity builtin meshes map to engine primitives (Cube/Sphere/Capsule/Plane). A
   builtin plane is 10 x 10 units and the engine's is 1 x 1: the scale of the
   object has the factor, or an entity `[plane]` when objects are below it.
@@ -243,7 +248,7 @@ converts everything else, and names the part in the report at the end (and in
 
 | Kind | What the scene goes without |
 |---|---|
-| `mesh.leftOut` | The mesh of the object: a builtin shape without a counterpart, or an asset that is missing or not readable. The object never shows another mesh in its place |
+| `mesh.leftOut` | The mesh of the object: a builtin shape without a counterpart, an asset that is missing or not readable, or a model that does not have the mesh. The object never shows another mesh in its place |
 | `material.leftOut` | The material, because its file is missing or not readable: the mesh keeps the material of its model |
 | `texture.leftOut` | The texture; its material is converted without it |
 | `lodGroup.leftOut` | The record of the LOD group; its meshes are converted |
@@ -484,7 +489,7 @@ All fixtures are synthetic; no licensed asset data is distributed.
   stripped doc (`dropped deep TRS/prop overrides`): the node keeps its
   prefab-default value. `m_IsActive=0` drops are reported separately since
   they would leave meshes visible that Unity hides.
-- LODGroups: ordered Unity source records are retained in the library structure and JSON report; engine renderer-group selection is unsupported. Embedded mesh/material members are reported and omitted, and unapplied group overrides are explicit. See [LOD source records](docs/LodSourceRecords.md).
+- LODGroups: only the first level that has a mesh is converted. The source shows one level at a time, and a mesh of the engine has levels of its own. A group that is off, or whose members a prefab instance changes, keeps all its levels. The ordered source records stay in the library structure and the JSON report; the distances and the fades are not converted. Embedded mesh/material members are reported and omitted, and unapplied group overrides are explicit. See [LOD source records](docs/LodSourceRecords.md).
 - Counters for prefab-*internal* skipped content (e.g. lights inside a
   prefab) count once per unique prefab, not per instance.
 

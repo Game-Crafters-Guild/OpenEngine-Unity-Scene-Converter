@@ -14,6 +14,7 @@ internal sealed class ConversionStats
     public int SkippedParticles;
     public int SkippedBuiltinUnsupported;
     public int LodGroups;
+    public int LaterLevelMeshes;
     public int FbxSubPartNodes;
     public int ModTargetFallbacks;
     public int ModTargetConflicts;
@@ -38,6 +39,7 @@ internal sealed class ConversionStats
         SkippedParticles = 0;
         SkippedBuiltinUnsupported = 0;
         LodGroups = 0;
+        LaterLevelMeshes = 0;
         FbxSubPartNodes = 0;
         ModTargetFallbacks = 0;
         ModTargetConflicts = 0;
@@ -67,7 +69,7 @@ internal static class G
     public static readonly Dictionary<string, int> ItemCounters = [];
 
     // unityGuid -> mesh-node list (or null when unscannable).
-    public static readonly Dictionary<string, List<FbxScanner.MeshNode>?> FbxNodeCache = [];
+    public static readonly Dictionary<string, FbxScanner.Scan?> FbxNodeCache = []; // folder of the asset -> scan
     public static readonly Dictionary<string, AssetRef?> MeshRefCache = [];
     public static readonly Dictionary<string, AssetRef?> TexRefCache = [];
     public static readonly Dictionary<string, JsonObj> ShippedHashesCache = [];

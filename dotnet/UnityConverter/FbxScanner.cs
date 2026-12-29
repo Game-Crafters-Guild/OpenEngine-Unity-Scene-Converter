@@ -19,9 +19,20 @@ internal static class FbxScanner
     {
         public required string Id;
         public required string Name;
+        public required string MeshName; // the name that the engine gives to the mesh: that of the geometry, or of the node
         public string? Parent;
         public double[] Offset = [0, 0, 0];
         public bool HasParts; // another mesh is below it
+    }
+
+    /// The mesh nodes of a model.
+    public sealed class Scan
+    {
+        public List<MeshNode> Meshes = [];
+        // A model with named geometry (e.g. "Mesh.011") stays whole: several nodes can have one name there.
+        public bool CanSplit;
+        // Id of a mesh -> name of its node; see Resolvers.ModelMeshName.
+        public Dictionary<string, string>? NodeNames;
     }
 
     private sealed class FbxNode
@@ -160,11 +171,22 @@ internal static class FbxScanner
         public double[] Pivot = [0, 0, 0];
         public string? Parent;
         public bool Mesh;
+        public string MeshName = "";
         public bool HasParts;
         public double[]? Offset;
     }
 
-    public static List<MeshNode>? ScanFbxMeshNodes(string file)
+    public static Scan? ScanFbxMeshNodes(PkgEntry entry)
+    {
+        if (!G.FbxNodeCache.TryGetValue(entry.Dir, out Scan? scan))
+        {
+            scan = ReadFbxMeshNodes(LeftOutParts.AssetFile(entry));
+            G.FbxNodeCache[entry.Dir] = scan;
+        }
+        return scan;
+    }
+
+    private static Scan? ReadFbxMeshNodes(string file)
     {
         ParsedFbx? fbx;
         byte[] data = File.ReadAllBytes(file);
@@ -205,16 +227,13 @@ internal static class FbxScanner
 
         var models = new Dictionary<string, Model>();
         var modelOrder = new List<string>();
-        var geometryIds = new HashSet<string>();
-        bool hasNamedGeometry = false;
+        var geometryNames = new Dictionary<string, string>();
         foreach (FbxNode o in objects.Children)
         {
             string id = o.Props.Count > 0 ? PropIdString(o.Props[0]) : "undefined";
             if (o.Name == "Geometry")
             {
-                geometryIds.Add(id);
-                string geoName = o.Props.Count > 1 ? Js.ToJsString(o.Props[1] ?? "") : "";
-                if (geoName.Split('\0')[0].Length > 0) hasNamedGeometry = true;
+                geometryNames[id] = (o.Props.Count > 1 ? Js.ToJsString(o.Props[1] ?? "") : "").Split('\0')[0];
                 continue;
             }
             if (o.Name != "Model") continue;
@@ -237,11 +256,13 @@ internal static class FbxScanner
                 string child = PropIdString(c.Props[1]);
                 string parent = PropIdString(c.Props[2]);
                 if (models.ContainsKey(child) && models.ContainsKey(parent)) models[child].Parent = parent;
-                if (geometryIds.Contains(child) && models.ContainsKey(parent)) models[parent].Mesh = true;
+                if (geometryNames.TryGetValue(child, out string? meshName) && models.TryGetValue(parent, out Model? owner))
+                {
+                    owner.Mesh = true;
+                    owner.MeshName = meshName;
+                }
             }
         }
-        if (models.Count <= 1 || hasNamedGeometry) return null;
-
         var accCache = new Dictionary<string, double[]>();
         double[] AccLclT(string id)
         {
@@ -263,9 +284,9 @@ internal static class FbxScanner
             if (!m.Mesh) continue;
             double[] a = AccLclT(m.Id);
             m.Offset = [(a[0] + m.Pivot[0]) * cm, (a[1] + m.Pivot[1]) * cm, (a[2] + m.Pivot[2]) * cm];
-            result.Add(new MeshNode { Id = m.Id, Name = m.Name, Parent = m.Parent, Offset = m.Offset, HasParts = m.HasParts });
+            result.Add(new MeshNode { Id = m.Id, Name = m.Name, MeshName = m.MeshName.Length > 0 ? m.MeshName : m.Name, Parent = m.Parent, Offset = m.Offset, HasParts = m.HasParts });
         }
-        return result;
+        return new Scan { Meshes = result, CanSplit = geometryNames.Values.All(name => name.Length == 0) };
     }
 
     // JS: `typeof p === 'bigint' ? p.toString() : String(p)` — L props are

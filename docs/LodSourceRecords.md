@@ -2,7 +2,9 @@
 
 The JavaScript library's `buildFileStructure` result now contains `lodGroups`. The managed converter retains the same records internally. The CLI's per-scene JSON summary includes their resolved projection, also available from JavaScript as `summarizeLodGroups(structure)`.
 
-These records describe Unity authoring. They do not create engine renderer-group LOD selection, normalize screen-relative thresholds into mesh distances, reverse raw FBX children, or convert impostors. Existing emission of ordinary renderer placements continues; converting a prefab with several ordinary levels can therefore emit several levels together. It is not a ready-to-use distance LOD setup.
+These records describe Unity authoring. They do not create engine renderer-group LOD selection, normalize screen-relative thresholds into mesh distances, reverse raw FBX children, or convert impostors.
+
+The scene gets the renderers of one level: the first one that has a mesh the converter can place. The source shows one level at a time, and the import of the engine puts the levels `<name>_LOD<n>` of a model into one mesh that switches by itself. The converter leaves the renderers of the other levels out and counts them in its report. All levels are placed when the group is off, and when a prefab instance changes `m_Enabled`, the number of levels or their renderers, because the members are not known then.
 
 Each group retains:
 
@@ -24,7 +26,7 @@ Admission is explicit:
 
 - A group with nonfinite/missing numbers, or with dangling or wrongly typed members, gets no record. The report names its owner with the reason (`lodGroup.leftOut`), and the other groups and all objects are converted. A foreign group target and an ambiguous cross-class alias are passed over and named too (`prefab.override`, `prefab.reference`).
 - Supported material-array edits retain exact scoped slots, including null assignments and array shrinking, even if the renderer's mesh is cleared.
-- Group property overrides are retained as unsupported rather than applied to an unrelated renderer or silently treated as effective values.
+- Group property overrides are retained as unsupported rather than applied to an unrelated renderer or silently treated as effective values. Changed distances leave the choice of the level as it is.
 - The resolver does not adjust a group for the objects or components that an instance adds or removes. A nonempty operation of this kind, including one inherited through a nested member, sets `effectiveSourceKnown` to false for the records of that file, so stale membership is never presented as effective source authoring.
 
 Synthetic tests cover reordered source documents, exact large IDs, material permutations, repeated clones and aliases, null meshes, unsupported embedded sources, invalid values, identity collisions and structural operations. The JavaScript and managed CLI parity fixture compares the source-record JSON and emitted output trees. Licensed asset data is kept outside the repository; the separate Farmlands verification compares seven original prefabs, their 21 ordinary levels and 42 ordinary material slots, plus six explicitly unsupported embedded members. This is source-binding evidence, without native distance selection, impostor rendering or game adoption claims.
