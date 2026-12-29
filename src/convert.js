@@ -2290,9 +2290,9 @@ function emitScene(ctx, st, sceneName) {
         }
         // (ShadowsMidtonesHighlights / LiftGammaGain are mapped to native
         // ColorGradeEffect bands in the unified colour-grade block above.)
-        // URP Vignette -> VignetteEffect (after the tonemap in both). The controls have the
-        // same names and ranges, and the engine darkens with the falloff of a lens, so the
-        // look is close and not equal.
+        // URP Vignette -> VignetteEffect. URP applies it before the tonemap, the engine after it.
+        // The controls have the same names and ranges, and the engine darkens with the falloff of a
+        // lens, so the look is close and not equal.
         const vig = (vol.Vignette && vol.Vignette.active) ? vol.Vignette : null;
         if (vig && (vig.intensity || 0) > 0) {
             out.push(`VignetteEffect.enabled = true`);
