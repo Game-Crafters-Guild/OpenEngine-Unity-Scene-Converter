@@ -128,6 +128,21 @@ public class PrefabMeshReferenceTests
     }
 
     [Theory]
+    [InlineData("64", "MeshCollider")]
+    [InlineData("137", "SkinnedMeshRenderer")]
+    [InlineData("199", "ParticleSystemRenderer")]
+    public void MeshOverrideOfAComponentThatIsNotConvertedLeavesTheDrawnMeshAlone(string classId, string component)
+    {
+        const string Target = "9007199254741005";
+        using var fixture = new Fixture();
+        fixture.Put(Base, "Base.prefab", BaseText() + $"--- !u!{classId} &{Target}\n{component}:\n  m_GameObject: {{fileID: 11}}\n" +
+            $"  m_Mesh: {{fileID: 4300000, guid: {MeshA}, type: 2}}\n");
+        fixture.Put(Scene, "Other.unity", Instance("2000", Base, Mod(Base, Target, "m_Mesh", Replacement)));
+        var structure = Build(fixture.Context(), Scene);
+        Assert.Equal(new UnityObjectReference(MeshA, "4300000"), structure.Get(structure.RootIds[0]).MeshRef);
+    }
+
+    [Theory]
     [InlineData(Foreign, Filter, "replacement")]
     [InlineData(Base, Renderer, "replacement")]
     [InlineData(Base, Filter, null)]
