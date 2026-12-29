@@ -50,6 +50,7 @@ internal sealed class SceneNode
     public bool NonStaticFbx;
     public LightInfo? Light;
     public double? UrpShadowTier;
+    public bool? TerrainEnabled; // null for an object without a terrain; a terrain is not converted, only reported
     public List<(string Kind, string Reason)> Problems = []; // what this object goes without, reported when it is in the scene
     public double Order;
 
@@ -84,6 +85,7 @@ internal sealed class SceneNode
             NonStaticFbx = NonStaticFbx,
             Light = Light?.Clone(),
             UrpShadowTier = UrpShadowTier,
+            TerrainEnabled = TerrainEnabled,
             Problems = [.. Problems],
             Order = Order,
         };
