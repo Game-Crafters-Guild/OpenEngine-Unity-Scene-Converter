@@ -259,7 +259,7 @@ function reportLeftOutParts(verbose) {
         const [kind, reason] = JSON.parse(key), partsByPath = new Map();
         for (const where of parts.values()) partsByPath.set(where, (partsByPath.get(where) ?? 0) + 1);
         const named = [...partsByPath].slice(0, kNamedPaths), more = named.reduce((rest, [, count]) => rest - count, parts.size);
-        const names = named.map(([where, count]) => count > 1 ? `${count} x ${where}` : where).join(', ');
+        const names = named.map(([where, count]) => count > 1 ? `${where} x ${count}` : where).join(', ');
         noteDropped(kind, `${names}${more ? ` and ${more} more` : ''}: ${reason}`, verbose, parts.size);
     }
     leftOutParts.clear();

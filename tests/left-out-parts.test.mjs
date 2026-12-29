@@ -57,9 +57,9 @@ test('an entry says what it means for the scene, in words for a user, and how ma
 test('objects that share a name, a path and a reason count as the number of them', () => {
     const { entries: twins } = convertPackage('left-out-parts', 'SameNames.unity'), stored = 'a00000000000000000000000000000f1';
     assert.deepEqual(twins.map(({ title, count, detail }) => [title, count, detail]), [
-        ['Prefabs', 2, '2 x Assets/Scenes/SameNames.unity: prefab a0000000000000000000000000000006: the package does not have the prefab a0000000000000000000000000000006'],
-        ['Meshes', 8, '2 x Wall, Door, Gate, Roof, Stair and 2 more: the package does not have the mesh asset a0000000000000000000000000000007'],
-        ['Meshes and materials stored in a scene or a prefab', 2, `2 x Chest: embedded Mesh ${stored}/4300001 v11, embedded Material ${stored}/2100001 slot 0; renderer omitted`],
+        ['Prefabs', 2, 'Assets/Scenes/SameNames.unity: prefab a0000000000000000000000000000006 x 2: the package does not have the prefab a0000000000000000000000000000006'],
+        ['Meshes', 8, 'Wall x 2, Door, Gate, Roof, Stair and 2 more: the package does not have the mesh asset a0000000000000000000000000000007'],
+        ['Meshes and materials stored in a scene or a prefab', 2, `Chest x 2: embedded Mesh ${stored}/4300001 v11, embedded Material ${stored}/2100001 slot 0; renderer omitted`],
         ['Meshes and materials stored in a scene or a prefab', 1, `Lamp: embedded Material ${stored}/2100001 slot 0; renderer omitted`],
     ]);
 });

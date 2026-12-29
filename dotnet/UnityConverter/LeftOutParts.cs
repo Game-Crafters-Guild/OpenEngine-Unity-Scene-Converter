@@ -29,7 +29,7 @@ internal static class LeftOutParts
         {
             var named = paths.GroupBy(path => path).Take(kNamedPaths).Select(parts => (Path: parts.Key, Count: parts.Count())).ToList();
             int more = paths.Count - named.Sum(part => part.Count);
-            string names = string.Join(", ", named.Select(part => part.Count > 1 ? $"{part.Count} x {part.Path}" : part.Path));
+            string names = string.Join(", ", named.Select(part => part.Count > 1 ? $"{part.Path} x {part.Count}" : part.Path));
             G.NoteDropped(kind, $"{names}{(more > 0 ? $" and {more} more" : "")}: {reason}", verbose, paths.Count);
         }
         Clear();

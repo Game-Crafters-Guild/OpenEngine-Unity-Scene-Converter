@@ -266,7 +266,7 @@ converts everything else, and names the part in the report at the end (and in
 | `volume.leftOut` | The volume profile, because it is missing or not readable |
 
 Parts with the same reason share a line, which names the first five and counts
-the others. `3 x Wall` stands for three objects of that name in one place. A part of an object that is switched off is not named, because the
+the others. `Wall x 3` stands for three objects of that name in one place. A part of an object that is switched off is not named, because the
 object is not in the scene. A fault of the machine, such as a full disk, still
 stops the run. A reason that starts with "Fault of the converter" is a defect of
 this program: please report it. Guarded by `tests/left-out-parts.test.mjs`,
