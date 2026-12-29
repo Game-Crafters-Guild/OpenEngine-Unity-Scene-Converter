@@ -2134,7 +2134,7 @@ function emitScene(ctx, st, sceneName) {
     // Without a project folder no model is copied, so a model of the package is enough.
     const isShown = (n) => n.rendererEnabled && isOn(n)
         && !!(n.meshPrimitive || meshOf(n) || (!ctx.modelSeedDir && ctx.pkg.has(n.meshRef.guid)));
-    const { later: laterLevels, unlikeFirst } = lodSource.meshesOfLaterLevels(st, hasMesh, isShown);
+    const { later: laterLevels, unlikeFirst, biases } = lodSource.meshesOfLaterLevels(st, hasMesh, isShown);
     if (laterLevels.size) noteDropped('lodGroup.laterLevels', `${laterLevels.size} mesh object(s) of later levels left out: a mesh of the engine has its own levels`, ctx.verbose);
     const isMeshNode = (n) => hasMesh(n) && !laterLevels.has(n);
     for (const n of st.nodes.values())
@@ -2396,6 +2396,7 @@ function emitScene(ctx, st, sceneName) {
         out.push(`MeshRenderer.shadowCasting = ${n.castMode === 0 ? 'Off' : n.castMode === 3 ? 'ShadowsOnly' : 'On'}`);
         out.push(`MeshRenderer.receiveShadows = ${n.receiveShadows ? 'true' : 'false'}`);
         if (!n.rendererEnabled || hidden) out.push(`MeshRenderer.enabled = false`);
+        if (biases.get(n)) out.push(`LODGroup.bias = ${fmtF(biases.get(n))}`);
     };
     // Bind the .material generated from the Unity material at submesh slot `slot`.
     // Emitted before the render flags so the canonical `material` property is

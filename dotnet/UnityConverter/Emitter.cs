@@ -352,7 +352,7 @@ internal static class Emitter
         // Without a project folder no model is copied, so a model of the package is enough.
         bool IsShown(SceneNode n) => n.RendererEnabled && IsOn(n)
             && (n.MeshPrimitive != null || MeshOf(n) != null || (ctx.ModelSeedDir == null && ctx.PkgGet(n.MeshRef!.Guid) != null));
-        var (laterLevels, unlikeFirst) = LodSource.MeshesOfLaterLevels(st, HasMesh, IsShown);
+        var (laterLevels, unlikeFirst, biases) = LodSource.MeshesOfLaterLevels(st, HasMesh, IsShown);
         if (laterLevels.Count > 0) G.NoteDropped("lodGroup.laterLevels", $"{laterLevels.Count} mesh object(s) of later levels left out: a mesh of the engine has its own levels", ctx.Verbose);
         bool IsMeshNode(SceneNode n) => HasMesh(n) && !laterLevels.Contains(n);
         foreach (string nid in st.NodeOrder)
@@ -456,6 +456,7 @@ internal static class Emitter
             output.Add($"MeshRenderer.shadowCasting = {(n.CastMode == 0 ? "Off" : n.CastMode == 3 ? "ShadowsOnly" : "On")}");
             output.Add($"MeshRenderer.receiveShadows = {(n.ReceiveShadows ? "true" : "false")}");
             if (!n.RendererEnabled || hidden) output.Add("MeshRenderer.enabled = false");
+            if (biases.GetValueOrDefault(n) is not 0 and double bias) output.Add($"LODGroup.bias = {FmtF(bias)}");
         }
 
         void EmitNode(string nid, string? parentEntityId)

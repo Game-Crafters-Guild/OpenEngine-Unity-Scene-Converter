@@ -15,6 +15,7 @@ public sealed class ModelPartTests
             Assert.Contains(kPaint, m_Scene.Entities[name]);
         Assert.Contains("shadowCasting = Off", m_Scene.Entities["Painted wheel"]);
         Assert.Contains("meshName = \"SM_Cart_Wheel\"", m_Scene.Entities["Painted wheel"]);
+        Assert.Contains("LODGroup.bias = 1.32", m_Scene.Entities["Near"]); // log2(0.5 / 0.2)
         foreach (string name in new[] { "Cart", "Outdated", "Outdated wheel", "Far moss", "Twins" })
             Assert.DoesNotContain("MeshRenderer.material", m_Scene.Entities[name]);
         Assert.False(m_Scene.Entities.ContainsKey("Door that is off"));

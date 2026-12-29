@@ -91,6 +91,12 @@ internal static class LodSource
         }
     }
 
+    // True for an entry that shows no mesh: it is empty, or its renderer is of another kind (trail, line, particle system,
+    // sprite, billboard).
+    private static bool IsWithoutMesh(FileStructure st, YamlMap? reference, string? rendererId) =>
+        rendererId == "0" || (rendererId != null && string.IsNullOrEmpty(reference?.Str("guid"))
+            && st.Documents.GetValueOrDefault(rendererId)?.ClassId is "96" or "120" or "199" or "212" or "227");
+
     private static LodSourceGroup ReadGroup(FileStructure st, UnityYamlDoc doc, string? owner)
     {
         YamlMap d = doc.Data ?? new();
@@ -118,6 +124,7 @@ internal static class LodSource
             {
                 YamlMap? reference = (member as YamlMap)?.Map("renderer");
                 string? rendererId = reference?.Str("fileID");
+                if (IsWithoutMesh(st, reference, rendererId)) continue;
                 string? node = rendererId != null && string.IsNullOrEmpty(reference?.Str("guid")) ? st.AnchorToNode.GetValueOrDefault(rendererId) : null;
                 if (node == null || st.AnchorTypes.GetValueOrDefault(rendererId!) is not ("23" or "137"))
                     throw new InvalidDataException($"Unresolved LODGroup renderer {st.SourceGuid}/{rendererId ?? "no id"}");
@@ -190,28 +197,55 @@ internal static class LodSource
     // first level that shows a mesh, and this gives the mesh objects of the levels after it. An object that another group
     // shows is not one of them. A group that is off shows all levels, and so does one whose members a prefab instance
     // changes, because these are not known. UnlikeFirst has a mesh object of the first level for each group with a later
-    // level of the same model that has another material.
-    public static (HashSet<SceneNode> Later, HashSet<SceneNode> UnlikeFirst) MeshesOfLaterLevels(FileStructure st, Func<SceneNode, bool> isMeshNode, Func<SceneNode, bool> isShown)
+    // level of the same model that has another material. Biases has the level bias of the mesh objects of the first level
+    // whose model has a mesh in a later one that the first level does not show.
+    public static (HashSet<SceneNode> Later, HashSet<SceneNode> UnlikeFirst, Dictionary<SceneNode, double> Biases) MeshesOfLaterLevels(FileStructure st, Func<SceneNode, bool> isMeshNode, Func<SceneNode, bool> isShown)
     {
         var shown = new HashSet<SceneNode>();
         var later = new HashSet<SceneNode>();
         var unlikeFirst = new HashSet<SceneNode>();
+        var biases = new Dictionary<SceneNode, double>();
         foreach (LodSourceGroup group in st.LodGroups)
         {
             if (!group.Enabled || group.UnsupportedOverrides.Any(change => kMembersRe.IsMatch((string)change["propertyPath"]!))) continue;
-            List<List<SceneNode>> levels = [.. group.Levels.Select(level => level.Renderers.Select(member => st.Get(member.NodeId)).Where(isMeshNode).ToList())];
-            int first = levels.FindIndex(nodes => nodes.Any(isShown));
+            List<(double Height, List<SceneNode> Nodes)> levels = [.. group.Levels
+                .Select((level, index) => (HeightOf(group, index), level.Renderers.Select(member => st.Get(member.NodeId)).Where(isMeshNode).ToList()))
+                .Where(level => level.Item2.Count > 0)];
+            int first = levels.FindIndex(level => level.Nodes.Any(isShown));
             if (first < 0) continue;
-            shown.UnionWith(levels[first]);
-            foreach (SceneNode node in levels.Skip(first + 1).SelectMany(nodes => nodes))
+            shown.UnionWith(levels[first].Nodes);
+            for (int index = first + 1; index < levels.Count; ++index)
             {
-                later.Add(node);
-                List<SceneNode> near = levels[first].FindAll(other => isShown(other) && other.MeshRef != null && other.MeshRef.Guid == node.MeshRef?.Guid);
-                if (near.Count > 0 && HasOtherMaterial(node.MaterialRefs.Select(reference => reference?.Guid), near)) unlikeFirst.Add(near[0]);
+                double bias = LevelBias([.. levels.Take(index).Select(level => level.Height)], first);
+                foreach (SceneNode node in levels[index].Nodes)
+                {
+                    later.Add(node);
+                    List<SceneNode> near = levels[first].Nodes.FindAll(other => isShown(other) && other.MeshRef != null && other.MeshRef.Guid == node.MeshRef?.Guid);
+                    if (near.Count > 0 && HasOtherMaterial(node.MaterialRefs.Select(reference => reference?.Guid), near)) unlikeFirst.Add(near[0]);
+                    if (near.Exists(other => other.MeshRef!.FileId == node.MeshRef!.FileId)) continue;
+                    foreach (SceneNode other in near) biases[other] = bias;
+                }
             }
         }
         later.ExceptWith(shown);
-        return (later, unlikeFirst);
+        return (later, unlikeFirst, biases);
+    }
+
+    // The height of the object, as a share of the picture, at which the source goes from this level to the next one.
+    private static double HeightOf(LodSourceGroup group, int index)
+    {
+        JsonObj? change = group.UnsupportedOverrides.FindLast(entry => (string)entry["propertyPath"]! == $"m_LODs.Array.data[{index}].screenRelativeHeight");
+        return change != null ? SceneStructure.AsNum(change["value"], double.NaN) : group.Levels[index].ScreenRelativeHeight;
+    }
+
+    // The same heights in the engine, for the levels that come with a model.
+    private static readonly double[] kEngineHeights = [0.5, 0.2, 0.08];
+
+    // The steps of log2 that an object keeps its levels longer than the engine does, as the mean of all its switches.
+    private static double LevelBias(List<double> heights, int first)
+    {
+        List<double> steps = [.. kEngineHeights.Zip(heights, (engine, source) => Math.Log2(engine / source)).Skip(first).Where(double.IsFinite)];
+        return steps.Count > 0 ? Math.Floor(steps.Sum() / steps.Count * 100 + 0.5) / 100 : 0;
     }
 
     public static bool HasOtherMaterial(IEnumerable<string?> guids, List<SceneNode> nodes) =>
