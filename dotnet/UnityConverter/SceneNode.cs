@@ -92,6 +92,7 @@ internal sealed class SceneNode
 internal sealed class FileStructure
 {
     public bool IsFbx;
+    public bool IsRootListed; // of a model: the ids at its root are known
     public string SourceGuid = "";
     public Dictionary<string, UnityYamlDoc> Documents = [];
     public List<LodSourceGroup> LodGroups = [];

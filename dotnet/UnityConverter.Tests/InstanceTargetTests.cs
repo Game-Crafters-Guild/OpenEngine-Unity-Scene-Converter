@@ -25,13 +25,24 @@ public class InstanceTargetTests
         Assert.DoesNotContain(scene.Entities.Values, block => block.Contains("meshPrimitive = Capsule"));
 
         Assert.Matches(@"position = \(0, 3, 0\)[\s\S]*Materials_Unity/Paint__[\s\S]*shadowCasting = Off", scene.Entities["Painted"]);
+        // The import settings of the older models list their ids.
+        Assert.DoesNotContain(scene.Entities.Keys, name => name.StartsWith("ChestOff") || name == "SM_Chest_Lock"); // off
+        Assert.Matches(@"position = \(2, 0, 0\)[\s\S]*rotation = \(0, 0, 0, 1\)[\s\S]*shadowCasting = Off", scene.Entities["Chest"]);
+        Assert.DoesNotContain("material", scene.Entities["Chest"]);
+        // The lid keeps its place. It has a part, so it stays when it is switched off: the report names both.
+        Assert.Matches(@"position = \(0, 1, 0\)[\s\S]*Materials_Unity/Paint__", scene.Entities["SM_Chest_Lid"]);
+        Assert.Matches(@"position = \(4, 0, 0\)[\s\S]*enabled = false", scene.Entities["Stool"]);
+        Assert.Contains("SM_Knot_End", scene.Entities.Keys); // its objects are above each other
+
         Assert.Contains("position = (0, 0, 0)", scene.Entities["Unchanged"]);
         Assert.DoesNotContain("material", scene.Entities["Unchanged"]);
         Assert.Equal(
         [
-            "prefab.override: Unchanged: No file lists the object with the changed m_IsActive (Assets/Prefabs/Lantern.prefab)",
-            "prefab.override: Unchanged: No file lists the object with the changed m_LocalPosition.y (Assets/Prefabs/Lantern.prefab)",
-            "prefab.override: Unchanged: No file lists the object with the changed m_Materials (Assets/Prefabs/Lantern.prefab)",
+            "prefab.override: Chest: The converter has no object for the changed m_IsActive (Assets/Models/SM_Chest.fbx)",
+            "prefab.override: Chest: The converter has no object for the changed m_LocalPosition.y (Assets/Models/SM_Chest.fbx)",
+            "prefab.override: Unchanged: The converter has no object for the changed m_IsActive (Assets/Prefabs/Lantern.prefab)",
+            "prefab.override: Unchanged: The converter has no object for the changed m_LocalPosition.y (Assets/Prefabs/Lantern.prefab)",
+            "prefab.override: Unchanged: The converter has no object for the changed m_Materials (Assets/Prefabs/Lantern.prefab)",
         ], scene.Report);
     }
 }

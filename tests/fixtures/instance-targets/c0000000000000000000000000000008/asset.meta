@@ -1,0 +1,22 @@
+fileFormatVersion: 2
+guid: c0000000000000000000000000000008
+ModelImporter:
+  serializedVersion: 23
+  fileIDToRecycleName:
+    100000: SM_Chest_Lid
+    100002: //RootNode
+    100004: SM_Chest_Lock
+    100006: SM_Chest_Handle
+    400000: SM_Chest_Lid
+    400002: //RootNode
+    400004: SM_Chest_Lock
+    400006: SM_Chest_Handle
+    2300000: SM_Chest_Lid
+    2300002: //RootNode
+    2300004: SM_Chest_Lock
+    2300006: SM_Chest_Handle
+    3300000: SM_Chest_Lid
+    3300002: //RootNode
+    3300004: SM_Chest_Lock
+    3300006: SM_Chest_Handle
+  externalObjects: {}

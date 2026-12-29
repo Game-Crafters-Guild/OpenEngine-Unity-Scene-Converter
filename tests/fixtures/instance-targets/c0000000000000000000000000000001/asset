@@ -134,3 +134,83 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 2100000, guid: c0000000000000000000000000000007, type: 2}
   m_SourcePrefab: {fileID: 100100000, guid: c0000000000000000000000000000006, type: 3}
+--- !u!1001 &1700
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 400004, guid: c0000000000000000000000000000008, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 100002, guid: c0000000000000000000000000000008, type: 3}
+      propertyPath: m_Name
+      value: ChestOff
+      objectReference: {fileID: 0}
+    - target: {fileID: 100002, guid: c0000000000000000000000000000008, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: c0000000000000000000000000000008, type: 3}
+--- !u!1001 &1800
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 400004, guid: c0000000000000000000000000000008, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 9
+      objectReference: {fileID: 0}
+    - target: {fileID: 100000, guid: c0000000000000000000000000000008, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 100002, guid: c0000000000000000000000000000008, type: 3}
+      propertyPath: m_Name
+      value: Chest
+      objectReference: {fileID: 0}
+    - target: {fileID: 400002, guid: c0000000000000000000000000000008, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 100004, guid: c0000000000000000000000000000008, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2300000, guid: c0000000000000000000000000000008, type: 3}
+      propertyPath: m_Materials.Array.data[0]
+      value: 
+      objectReference: {fileID: 2100000, guid: c0000000000000000000000000000007, type: 2}
+    - target: {fileID: 2300002, guid: c0000000000000000000000000000008, type: 3}
+      propertyPath: m_CastShadows
+      value: 0
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: c0000000000000000000000000000008, type: 3}
+--- !u!1001 &1900
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 400002, guid: c0000000000000000000000000000009, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 4
+      objectReference: {fileID: 0}
+    - target: {fileID: 100002, guid: c0000000000000000000000000000009, type: 3}
+      propertyPath: m_Name
+      value: Stool
+      objectReference: {fileID: 0}
+    - target: {fileID: 2300002, guid: c0000000000000000000000000000009, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: c0000000000000000000000000000009, type: 3}
+--- !u!1001 &2000
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 919132149155446097, guid: c000000000000000000000000000000a, type: 3}
+      propertyPath: m_Name
+      value: Knot
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: c000000000000000000000000000000a, type: 3}

@@ -37,6 +37,7 @@
 'use strict';
 
 const fs = require('fs');
+const { writeFile } = require('./write-file');
 
 const kUnityColorSpaceDouble = 4.59479380; // unity_ColorSpaceDouble.x, linear pipeline
 const kIdentitySnapTolerance = 0.02;       // |mult-1| within this on ALL channels -> 1.0
@@ -276,7 +277,7 @@ function writeRadianceHdr(filePath, width, height, rgbFloat) {
         }
         chunks.push(Buffer.from(bytes));
     }
-    fs.writeFileSync(filePath, Buffer.concat(chunks));
+    writeFile(filePath, Buffer.concat(chunks));
 }
 
 // Radiance reader (flat + new-RLE scanlines) — the inverse pair for the writer,
