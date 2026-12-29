@@ -12,7 +12,8 @@ public class LeftOutPartsTests
     {
         var scene = new ConvertedPackage("left-out-parts", "LeftOutParts.unity");
         foreach ((string name, string mesh) in new[] { ("First", "Cube"), ("BadMaterial", "Cube"), ("Loop", "Cube"), ("Lid", "Sphere"),
-            ("Handle", "Capsule"), ("PropWithRemovals", "Cube"), ("Last", "Cube") })
+            ("Handle", "Capsule"), ("PropWithRemovals", "Cube"), ("Last", "Cube"), ("LostMaterial", "Cube"), ("RubbishMaterial", "Cube"),
+            ("NoDataMaterial", "Cube"), ("LostTexture", "Cube"), ("CircleA", "Cube"), ("CircleB", "Sphere") })
             Assert.Contains($"meshPrimitive = {mesh}", scene.Entities[name]);
         foreach (string name in new[] { "Broken1", "Broken6", "NoMesh", "PropWithBadOverrides" })
             Assert.DoesNotContain("MeshRenderer", scene.Entities[name]);
@@ -20,30 +21,65 @@ public class LeftOutPartsTests
         [
             "prefab.reference: Assets/Scenes/LeftOutParts.unity: Duplicate Unity document identity 1000",
             "prefab.reference: Assets/Scenes/LeftOutParts.unity: Duplicate Unity document identity 1001",
-            "prefab.leftOut: Assets/Prefabs/Loop.prefab: Inner: the prefab contains itself",
+            "prefab.reference: Assets/Scenes/LeftOutParts.unity: The object CircleA is above itself, so it has no parent now",
+        "volume.leftOut: Look: the package does not have the volume profile a000000000000000000000000000000f",
+        "prefab.leftOut: Assets/Prefabs/Loop.prefab: Inner: the prefab contains itself",
             "prefab.leftOut: Assets/Scenes/LeftOutParts.unity: Canvas: no object in Assets/Prefabs/Canvas.prefab can be converted",
             "prefab.leftOut: Assets/Scenes/LeftOutParts.unity: Lost: the package does not have the prefab a0000000000000000000000000000006",
             "lodGroup.leftOut: Group: Unresolved LODGroup renderer a0000000000000000000000000000001/9999",
             "mesh.leftOut: Group/Broken1, Group/Broken2, Group/Broken3, Group/Broken4, Group/Broken5 and 1 more: Assets/Meshes/Broken.asset: Unsupported Unity Mesh version",
             "mesh.leftOut: Group/Pillar: Unsupported builtin MeshFilter reference: Cylinder",
-            "mesh.leftOut: NoMesh: the package does not have the mesh asset a0000000000000000000000000000007",
+            "mesh.leftOut: NoData: Assets/Models/SM_NoData.fbx: the package has no data for it",
+        "mesh.leftOut: NoMesh: the package does not have the mesh asset a0000000000000000000000000000007",
             "mesh.leftOut: PropWithBadOverrides: Unsupported builtin MeshFilter reference: Quad",
-            "material.leftOut: BadMaterial: slot 0: Invalid source reference not-a-guid/2100000",
+            "material.leftOut: Assets/Materials/NoData.mat: the package has no data for it",
+        "material.leftOut: Assets/Materials/Rubbish.mat: it holds no material",
+        "material.leftOut: BadMaterial: slot 0: Invalid source reference not-a-guid/2100000",
+        "material.leftOut: LostMaterial: the package does not have the material a000000000000000000000000000000d",
             "prefab.override: PropWithBadOverrides: Invalid material array size 99999 (Assets/Prefabs/Prop.prefab)",
             "prefab.override: PropWithBadOverrides: Unresolved LODGroup override 777 (Assets/Prefabs/Prop.prefab)",
             "prefab.override: PropWithBadOverrides: Unresolved MeshFilter override 777, so the mesh of the prefab stays (Assets/Prefabs/Prop.prefab)",
             "prefab.override: PropWithRemovals: Unresolved removed object 888, so it is still there (Assets/Prefabs/Prop.prefab)",
+        "texture.leftOut: a000000000000000000000000000000e: the package does not have it",
         ], scene.Report.Where(line => !line.StartsWith("lodGroup.runtimeSelection", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void ADamagedVolumeProfileIsNamed()
+    {
+        var scene = new ConvertedPackage("left-out-parts", "DamagedProfile.unity");
+        Assert.Contains("meshPrimitive = Cube", scene.Entities["First"]);
+        Assert.Equal(["volume.leftOut: Assets/Volumes/Rubbish.asset: it holds no volume profile"], scene.Report);
+    }
+
+    [Fact]
+    public void AProjectThatCannotTakeTheCopyOfAModelStopsTheRun()
+    {
+        string project = Directory.CreateTempSubdirectory("blocked").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(project, "assets"));
+            File.WriteAllText(Path.Combine(project, "assets", "Models_Unity"), "a file, not a folder");
+            var stderr = new StringWriter();
+            Assert.NotEqual(0, ConvertCli.RunWithIO(["--pkg", Path.Combine(AppContext.BaseDirectory, "SharedFixtures", "left-out-parts"),
+                "--scene", "LeftOutParts.unity", "--project", project, "--png"], new StringWriter(), stderr));
+            Assert.Contains("Models_Unity", stderr.ToString());
+        }
+        finally
+        {
+            Directory.Delete(project, true);
+        }
     }
 
     [Fact]
     public void AFaultOfTheMachineStopsTheRun()
     {
         var ctx = new Ctx { Pkg = [], PkgOrder = [], PkgDir = "" };
-        foreach (Exception fault in new Exception[] { new IOException("disk full"), new UnauthorizedAccessException(), new OperationCanceledException() })
+        foreach (Exception fault in new Exception[] { new IOException("disk full"), new UnauthorizedAccessException(), new OperationCanceledException(), new FileNotFoundException() })
             Assert.Same(fault, Record.Exception(() => LeftOutParts.ConvertOrLeaveOut<string>(ctx, "asset", "mesh.leftOut", "Object", () => throw fault)));
-        Assert.Null(LeftOutParts.ConvertOrLeaveOut<string>(ctx, "asset", "mesh.leftOut", "Object", () => throw new FileNotFoundException()));
-        Assert.Equal("the package has no data for it", ctx.BrokenAssets["asset"]);
+        Assert.Null(LeftOutParts.ConvertOrLeaveOut<string>(ctx, "asset", "mesh.leftOut", "Object", () => throw new InvalidDataException("not a mesh")));
+        Assert.Equal("not a mesh", ctx.BrokenAssets["asset"]);
+        Assert.StartsWith("Fault of the converter, please report it: ", LeftOutParts.ReasonOf(new NullReferenceException()));
         LeftOutParts.Clear();
     }
 }

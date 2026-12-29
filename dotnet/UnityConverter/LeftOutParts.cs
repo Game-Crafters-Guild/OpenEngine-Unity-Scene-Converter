@@ -42,13 +42,39 @@ internal static class LeftOutParts
     // A fault of the machine, such as a full disk, or a cancelled run is no bad part and stops the run.
     public static bool IsBadPart(Exception err) => err switch
     {
-        FileNotFoundException or DirectoryNotFoundException => true,
+        EndOfStreamException => true,
         IOException or UnauthorizedAccessException or OutOfMemoryException or OperationCanceledException or ConvertCli.ExitException => false,
         _ => true,
     };
 
-    public static string ReasonOf(Exception err) =>
-        err is FileNotFoundException or DirectoryNotFoundException ? "the package has no data for it" : err.Message;
+    public static string ReasonOf(Exception err) => err
+        is NullReferenceException or InvalidCastException or KeyNotFoundException or IndexOutOfRangeException or ArgumentException or FormatException or OverflowException
+        ? $"Fault of the converter, please report it: {err.Message}" : err.Message;
+
+    // The file with the data of an asset. Missing data is a bad part, so it is checked here: a later error of the file
+    // system is a fault of the machine.
+    public static string AssetFile(PkgEntry entry)
+    {
+        string file = Js.PathJoin(entry.Dir, "asset");
+        return File.Exists(file) ? file : throw new InvalidDataException("the package has no data for it");
+    }
+
+    public static string ReadAsset(PkgEntry entry) => Js.ReadFileUtf8(AssetFile(entry));
+
+    // Copies the data of an asset into the project. A copy that stops leaves no part of the file: the next run takes a
+    // file that is there for whole.
+    public static void CopyAsset(PkgEntry entry, string dest)
+    {
+        if (File.Exists(dest)) return;
+        string source = AssetFile(entry);
+        Directory.CreateDirectory(Js.PathDirname(dest));
+        try { File.Copy(source, dest); }
+        catch
+        {
+            File.Delete(dest);
+            throw;
+        }
+    }
 
     // Converts an asset, or returns null and names `where` in the report. The reason is kept: the next object or scene
     // that uses the asset is named too, and nothing reads the asset again.

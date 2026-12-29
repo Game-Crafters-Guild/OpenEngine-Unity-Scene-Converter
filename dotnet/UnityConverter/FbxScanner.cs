@@ -165,9 +165,10 @@ internal static class FbxScanner
     public static List<MeshNode>? ScanFbxMeshNodes(string file)
     {
         ParsedFbx? fbx;
+        byte[] data = File.ReadAllBytes(file);
         try
         {
-            fbx = ParseFbxBinary(File.ReadAllBytes(file));
+            fbx = ParseFbxBinary(data);
         }
         catch
         {

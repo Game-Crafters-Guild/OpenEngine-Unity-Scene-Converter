@@ -270,15 +270,15 @@ internal static class Materials
                 string dest = Js.PathJoin(ctx.TexCopyDir, destName);
                 try
                 {
-                    if (!File.Exists(dest)) File.Copy(Js.PathJoin(e.Dir, "asset"), dest);
+                    LeftOutParts.CopyAsset(e, dest);
                     result = new AssetRef { Guid = DeterministicGuid(rel), Path = rel };
                     ctx.MatStats.TexCopied++;
                     ConvertCli.RecordOutput(ctx, dest, "texture");
                     G.ProgressItem("textures", rel);
                 }
-                catch (Exception err)
+                catch (Exception err) when (LeftOutParts.IsBadPart(err))
                 {
-                    G.Warn($"failed to copy texture {e.AssetPath}: {err.Message}", ctx.Verbose);
+                    LeftOutParts.Note("texture.leftOut", e.AssetPath, LeftOutParts.ReasonOf(err));
                     ctx.MatStats.TexUnresolved++;
                 }
             }
@@ -290,6 +290,8 @@ internal static class Materials
         }
         else
         {
+            if (!SceneStructure.kBuiltinGuids.Contains(unityTexGuid.ToLowerInvariant()))
+                LeftOutParts.Note("texture.leftOut", unityTexGuid.ToLowerInvariant(), "the package does not have it");
             ctx.MatStats.TexUnresolved++;
         }
         G.TexRefCache[cacheKey] = result;
@@ -806,7 +808,7 @@ internal static class Materials
             }
             return null;
         }
-        catch (Exception err)
+        catch (FileNotFoundException err)
         {
             G.Warn($"surface shader not copied ({rel}): {err.Message} — the referencing .material will not resolve its surface", ctx.Verbose);
             return "error";
@@ -960,73 +962,68 @@ internal static class Materials
         return s;
     }
 
-    // Generate (once) the .material for a Unity material guid.
+    private static UnityMatInfo ReadMaterial(Ctx ctx, string guid)
+    {
+        PkgEntry e = ctx.PkgGet(guid) ?? throw new InvalidDataException($"the package does not have the material {guid}");
+        if (Js.PathExtname(e.AssetPath).ToLowerInvariant() != ".mat") throw new InvalidDataException("it is no material file");
+        return ParseUnityMat(LeftOutParts.ReadAsset(e)) ?? throw new InvalidDataException("it holds no material");
+    }
+
+    // Generate (once) the .material for a Unity material guid. Null when it needs no override (plain) or is a builtin
+    // one. Throws the reason when the material cannot be read.
     public static AssetRef? ResolveMaterial(Ctx ctx, string unityMatGuid)
     {
         if (ctx.MatOutDir == null) return null;
         if (ctx.MaterialCache.TryGetValue(unityMatGuid, out AssetRef? cached)) return cached;
         AssetRef? result = null;
-        PkgEntry? e = ctx.PkgGet(unityMatGuid);
-        if (e != null && Js.PathExtname(e.AssetPath).ToLowerInvariant() == ".mat")
+        UnityMatInfo? info = null;
+        try
         {
-            string? text = null;
-            try
+            if (!SceneStructure.kBuiltinGuids.Contains(unityMatGuid)) info = ReadMaterial(ctx, unityMatGuid);
+        }
+        finally
+        {
+            if (info == null) ctx.MatStats.UnresolvedMat++;
+        }
+        if (info != null)
+        {
+            string name = Js.PathBasename(ctx.PkgGet(unityMatGuid)!.AssetPath, ".mat");
+            MatClass cls = ClassifyMaterial(info, name);
+            FamilyStat fam = FamStat(ctx, cls.Family);
+            if (cls.Note != null) fam.Note = cls.Note;
+            if (cls.HideMesh) ctx.MatHide.Add(unityMatGuid);
+            if (!cls.Mappable)
             {
-                text = Js.ReadFileUtf8(Js.PathJoin(e.Dir, "asset"));
-            }
-            catch
-            {
-                // unreadable
-            }
-            UnityMatInfo? info = text != null ? ParseUnityMat(text) : null;
-            if (info != null)
-            {
-                string name = Js.PathBasename(e.AssetPath, ".mat");
-                MatClass cls = ClassifyMaterial(info, name);
-                FamilyStat fam = FamStat(ctx, cls.Family);
-                if (cls.Note != null) fam.Note = cls.Note;
-                if (cls.HideMesh) ctx.MatHide.Add(unityMatGuid);
-                if (!cls.Mappable)
-                {
-                    fam.Fallback++;
-                    ctx.MatStats.FallbackUnmappable++;
-                    ctx.MatStats.FallbackList.Add((name, info.ShaderGuid ?? "null", cls.Reason));
-                }
-                else
-                {
-                    BuiltDoc built = cls.Surface == "triplanar_pbr"
-                        ? BuildTriplanarDoc(ctx, info, name)
-                        : cls.Surface == "water_stylized"
-                        ? BuildWaterDoc(ctx, info, name)
-                        : cls.Surface == "waterfall_fx"
-                        ? BuildFallsDoc(ctx, info, name)
-                        : BuildMaterialDoc(ctx, info, name, cls);
-                    if (built.NeedsFidelity)
-                    {
-                        string baseName = SanitizeFileName(name) + "__" + unityMatGuid[..8];
-                        string rel = kMatOutRel + "/" + baseName + ".material";
-                        string matAbs = Js.PathJoin(ctx.MatOutDir, baseName + ".material");
-                        Js.WriteFileUtf8(matAbs, Json.Stringify(built.Doc, 2) + "\n");
-                        ConvertCli.RecordOutput(ctx, matAbs, "material");
-                        result = new AssetRef { Guid = DeterministicGuid(rel), Path = rel };
-                        ctx.MatStats.Generated++;
-                        fam.Generated++;
-                    }
-                    else
-                    {
-                        ctx.MatStats.SkippedPlain++;
-                        fam.Plain++;
-                    }
-                }
+                fam.Fallback++;
+                ctx.MatStats.FallbackUnmappable++;
+                ctx.MatStats.FallbackList.Add((name, info.ShaderGuid ?? "null", cls.Reason));
             }
             else
             {
-                ctx.MatStats.UnresolvedMat++;
+                BuiltDoc built = cls.Surface == "triplanar_pbr"
+                    ? BuildTriplanarDoc(ctx, info, name)
+                    : cls.Surface == "water_stylized"
+                    ? BuildWaterDoc(ctx, info, name)
+                    : cls.Surface == "waterfall_fx"
+                    ? BuildFallsDoc(ctx, info, name)
+                    : BuildMaterialDoc(ctx, info, name, cls);
+                if (built.NeedsFidelity)
+                {
+                    string baseName = SanitizeFileName(name) + "__" + unityMatGuid[..8];
+                    string rel = kMatOutRel + "/" + baseName + ".material";
+                    string matAbs = Js.PathJoin(ctx.MatOutDir, baseName + ".material");
+                    Js.WriteFileUtf8(matAbs, Json.Stringify(built.Doc, 2) + "\n");
+                    ConvertCli.RecordOutput(ctx, matAbs, "material");
+                    result = new AssetRef { Guid = DeterministicGuid(rel), Path = rel };
+                    ctx.MatStats.Generated++;
+                    fam.Generated++;
+                }
+                else
+                {
+                    ctx.MatStats.SkippedPlain++;
+                    fam.Plain++;
+                }
             }
-        }
-        else
-        {
-            ctx.MatStats.UnresolvedMat++;
         }
         ctx.MaterialCache[unityMatGuid] = result;
         return result;

@@ -198,11 +198,11 @@ internal static class Emitter
         Skybox.SkyboxMat? mat = null;
         try
         {
-            mat = Skybox.ParseUnitySkyboxMat(Js.ReadFileUtf8(Js.PathJoin(entry.Dir, "asset")));
+            mat = Skybox.ParseUnitySkyboxMat(LeftOutParts.ReadAsset(entry));
         }
-        catch (Exception e)
+        catch (Exception e) when (LeftOutParts.IsBadPart(e))
         {
-            G.Warn($"skybox material {entry.AssetPath} unreadable: {e.Message}", ctx.Verbose);
+            G.Warn($"skybox material {entry.AssetPath} unreadable: {LeftOutParts.ReasonOf(e)}", ctx.Verbose);
             return null;
         }
         if (mat == null || !mat.IsBuiltinCubemap || mat.TexGuid == null)
@@ -273,11 +273,11 @@ internal static class Emitter
             try
             {
                 stats = Skybox.ConvertDdsCubemapToEquirectHdr(
-                    File.ReadAllBytes(srcAbs), outAbs, kSkyboxEquirectMaxWidth, mult);
+                    File.ReadAllBytes(LeftOutParts.AssetFile(texEntry)), outAbs, kSkyboxEquirectMaxWidth, mult);
             }
-            catch (Exception e)
+            catch (Exception e) when (LeftOutParts.IsBadPart(e))
             {
-                G.Warn($"skybox cubemap conversion failed: {e.Message} — procedural sky stays", ctx.Verbose);
+                G.Warn($"skybox cubemap conversion failed: {LeftOutParts.ReasonOf(e)} — procedural sky stays", ctx.Verbose);
                 return null;
             }
             Js.WriteFileUtf8(metaAbs, Json.Stringify(bakeParams));
@@ -411,8 +411,8 @@ internal static class Emitter
         bool EmitMaterialRef(SceneNode n, int slot)
         {
             string? ug = Materials.RemapPropWaterSubmesh(n, n.GetMatGuid(slot));
-            if (ug == null) return false;
-            AssetRef? m = LeftOutParts.ConvertOrLeaveOut(ctx, ug, "material.leftOut", ctx.PkgGet(ug)?.AssetPath ?? ug,
+            if (ug == null || ug == n.MeshRef?.Guid) return false; // the mesh has the materials of its own model
+            AssetRef? m = LeftOutParts.ConvertOrLeaveOut(ctx, ug, "material.leftOut", ctx.PkgGet(ug)?.AssetPath ?? st.ObjectPath(n.Id),
                 () => Materials.ResolveMaterial(ctx, ug));
             if (m != null)
             {
@@ -673,7 +673,7 @@ internal static class Emitter
                     {
                         try
                         {
-                            PngImage img = Png.DecodePng(File.ReadAllBytes(Js.PathJoin(entry.Dir, "asset")));
+                            PngImage img = Png.DecodePng(File.ReadAllBytes(LeftOutParts.AssetFile(entry)));
                             // Long math: DecodePng bounds Height <= 256, but keep
                             // the square un-wrappable on its own terms.
                             if (img.Width != (long)img.Height * img.Height)
@@ -690,9 +690,9 @@ internal static class Emitter
                             output.Add($"CubeLutEffect.lutAsset = [path=\"{lutName}\" guid=\"\"]");
                             G.Warn($"volume ColorLookup {Js.PathBasename(entry.AssetPath)} ({img.Height}^3 strip) -> assets/{lutName}, contribution {FmtF(contrib)}", ctx.Verbose);
                         }
-                        catch (Exception err)
+                        catch (Exception err) when (LeftOutParts.IsBadPart(err))
                         {
-                            G.NoteDropped("volume grade", $"ColorLookup ({Js.PathBasename(entry.AssetPath)}: {err.Message})", ctx.Verbose);
+                            G.NoteDropped("volume grade", $"ColorLookup ({Js.PathBasename(entry.AssetPath)}: {LeftOutParts.ReasonOf(err)})", ctx.Verbose);
                         }
                     }
                 }

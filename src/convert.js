@@ -226,8 +226,27 @@ function reportLeftOutParts(verbose) {
 }
 // The reason of a bad part. A fault of the machine, such as a full disk, is not one and stops the run.
 function reasonOf(err) {
-    if (err?.syscall && err.code !== 'ENOENT') throw err;
-    return err.code === 'ENOENT' ? 'the package has no data for it' : err.message;
+    if (err?.syscall) throw err;
+    return err.constructor !== Error ? `Fault of the converter, please report it: ${err.message}` : err.message;
+}
+
+// The file with the data of an asset. Missing data is a bad part, so it is checked here: a later error of the file
+// system is a fault of the machine.
+function assetFile(entry) {
+    const file = path.join(entry.dir, 'asset');
+    if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) throw new Error('the package has no data for it');
+    return file;
+}
+const readAsset = (entry, encoding) => fs.readFileSync(assetFile(entry), encoding);
+
+// Copies the data of an asset into the project. A copy that stops leaves no part of the file: the next run takes a
+// file that is there for whole.
+function copyAsset(entry, dest) {
+    if (fs.existsSync(dest)) return;
+    const source = assetFile(entry);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    try { fs.copyFileSync(source, dest); }
+    catch (err) { fs.rmSync(dest, { force: true }); throw err; }
 }
 
 // Converts an asset, or returns null and names `where` in the report. The reason is kept: the next object or scene
@@ -922,7 +941,8 @@ function parseFbxBinary(buf) {
 // or null when the FBX is ASCII / single-mesh / unreadable.
 function scanFbxMeshNodes(file) {
     let fbx;
-    try { fbx = parseFbxBinary(fs.readFileSync(file)); } catch { return null; }
+    const data = fs.readFileSync(file);
+    try { fbx = parseFbxBinary(data); } catch { return null; }
     if (!fbx) return null;
     const objects = fbx.roots.find(r => r.name === 'Objects');
     const conns = fbx.roots.find(r => r.name === 'Connections');
@@ -1019,9 +1039,9 @@ function buildFileStructure(ctx, unityGuid, stack) {
             isFbx: true,
             sourceGuid: unityGuid, documents: new Map(), lodGroups: [], anchorToLodGroup: new Map(), unsupportedStructuralOperations: [],
             nodes: new Map([[root.id, root]]),
-            anchorToNode: new Map(),
-            anchorTypes: new Map(),
-            rootIds: [root.id],
+            anchorToNode: new Map(Object.values(MODEL_ROOT_IDS).map(id => [id, root.id])),
+            anchorTypes: new Map(Object.entries(MODEL_ROOT_IDS).map(([type, id]) => [id, type])),
+            rootIds: [root.id], removedIds: new Set(),
         };
         // Split a multi-node prop into root + one child per extra mesh node so
         // the sub-parts (glass, lids, drawers, telescope tube) are emitted. Each
@@ -1040,7 +1060,7 @@ function buildFileStructure(ctx, unityGuid, stack) {
         if (!root.nonStaticFbx) {
             let scan = fbxNodeCache.get(unityGuid);
             if (scan === undefined) {
-                scan = scanFbxMeshNodes(path.join(pkgEntry.dir, 'asset'));
+                scan = scanFbxMeshNodes(assetFile(pkgEntry));
                 fbxNodeCache.set(unityGuid, scan);
             }
             if (scan && scan.length > 1) {
@@ -1069,7 +1089,7 @@ function buildFileStructure(ctx, unityGuid, stack) {
     }
     if (ext !== '.prefab' && ext !== '.unity') return null;
 
-    const text = fs.readFileSync(path.join(pkgEntry.dir, 'asset'), 'utf8');
+    const text = readAsset(pkgEntry, 'utf8');
     const anchors = new Set();
     const docs = parseUnityYaml(text, WANTED).filter(d => {
         if (anchors.has(d.anchor)) noteLeftOut('prefab.reference', assetPath, `Duplicate Unity document identity ${d.anchor}`);
@@ -1098,17 +1118,20 @@ function buildFileStructure(ctx, unityGuid, stack) {
             const prof = d.data.sharedProfile && d.data.sharedProfile.guid
                 ? String(d.data.sharedProfile.guid).toLowerCase() : null;
             if (!prof) continue;
-            if (!best || prio >= best.prio) best = { prio, prof };
+            if (!best || prio >= best.prio) best = { prio, prof, owner: d.data.m_GameObject?.fileID };
         }
         if (best) {
             const entry = ctx.pkg.get(best.prof);
-            if (entry) {
-                ctx.volumeOverrides = convertOrLeaveOut(ctx, best.prof, 'volume.leftOut', entry.assetPath,
-                    () => parseVolumeProfile(fs.readFileSync(path.join(entry.dir, 'asset'), 'utf8')));
-                if (ctx.verbose && ctx.volumeOverrides) {
-                    logInfo(`volume profile: ${path.basename(entry.assetPath)} -> `
-                        + Object.keys(ctx.volumeOverrides).join(', '));
-                }
+            const owner = docs.find(d => d.classId === '1' && d.anchor === best.owner)?.data?.m_Name;
+            ctx.volumeOverrides = convertOrLeaveOut(ctx, best.prof, 'volume.leftOut', entry?.assetPath ?? String(owner ?? assetPath), () => {
+                if (!entry) throw new Error(`the package does not have the volume profile ${best.prof}`);
+                const text = readAsset(entry, 'utf8');
+                if (!/^--- !u!114 /m.test(text)) throw new Error('it holds no volume profile');
+                return parseVolumeProfile(text);
+            });
+            if (ctx.verbose && ctx.volumeOverrides) {
+                logInfo(`volume profile: ${path.basename(entry.assetPath)} -> `
+                    + Object.keys(ctx.volumeOverrides).join(', '));
             }
         }
     }
@@ -1119,7 +1142,7 @@ function buildFileStructure(ctx, unityGuid, stack) {
         sourceGuid: unityGuid, documents: lodSource.indexDocuments(docs), lodGroups: [], anchorToLodGroup: new Map(), unsupportedStructuralOperations: [],
         anchorToNode: new Map(), // transform/GO/renderer anchor -> node id
         anchorTypes: new Map(),
-        rootIds: [],
+        rootIds: [], removedIds: new Set(),
     };
 
     const goToNode = new Map(); // GO anchor -> node id
@@ -1195,7 +1218,7 @@ function buildFileStructure(ctx, unityGuid, stack) {
             else noteLeftOut('lodGroup.leftOut', assetPath, `Unresolved stripped LODGroup ${d.anchor}`);
             continue;
         }
-        const subNodeId = inst.sub.anchorToNode.get(corr);
+        const subNodeId = targetOf(inst.sub, corr).nodeId;
         const component = d.classId !== '4' && d.classId !== '1';
         const cloneId = subNodeId ? inst.map.get(subNodeId)
             : (!component || (inst.sub.isFbx && inst.sub.nodes.size === 1)) ? inst.rootCloneId : null;
@@ -1289,6 +1312,7 @@ function buildFileStructure(ctx, unityGuid, stack) {
         if (pid && pid !== node.id) node.father = pid;
         else { node.father = 'ROOT'; stats.unresolvedFatherLinks++; }
     }
+    breakFatherLoops(st, assetPath);
     for (const node of st.nodes.values()) {
         if (node.father === 'ROOT') { node.father = null; st.rootIds.push(node.id); }
         else st.nodes.get(node.father).children.push(node.id);
@@ -1301,28 +1325,72 @@ function buildFileStructure(ctx, unityGuid, stack) {
     return st;
 }
 
+// Objects that are above each other in a circle hang below no root. The first one that is found becomes a root.
+function breakFatherLoops(st, assetPath) {
+    const walkOf = new Map(); // node -> the node whose walk to the root came through it first
+    for (const node of st.nodes.values()) {
+        let cur = node;
+        while (cur && !walkOf.has(cur)) { walkOf.set(cur, node); cur = st.nodes.get(cur.father); }
+        if (!cur || walkOf.get(cur) !== node) continue;
+        cur.father = 'ROOT';
+        noteLeftOut('prefab.reference', assetPath, `The object ${cur.name || 'Unnamed'} is above itself, so it has no parent now`);
+    }
+}
+
 const TRS_PROPS = new Set([
     'm_LocalPosition.x', 'm_LocalPosition.y', 'm_LocalPosition.z',
     'm_LocalRotation.x', 'm_LocalRotation.y', 'm_LocalRotation.z', 'm_LocalRotation.w',
     'm_LocalScale.x', 'm_LocalScale.y', 'm_LocalScale.z',
 ]);
+// The other changes that applyModification takes.
+const OBJECT_PROPS = new Set(['m_Name', 'm_IsActive', 'm_Enabled', 'm_CastShadows', 'm_ReceiveShadows']);
 
 // The id of an object of a nested prefab in the file that nests it, and back: the operation is its own inverse.
+// The ids that every model gives to the object, the transform, and the renderer at its root (fileIdsGeneration 2).
+const MODEL_ROOT_IDS = { 1: '919132149155446097', 4: '-8679921383154817045', 23: '-7511558181221131132' };
 const isFileId = id => /^-?\d+$/.test(id);
 const nestedId = (sourceId, instanceId) =>
     ((BigInt(sourceId) ^ BigInt(instanceId)) & ((1n << 63n) - 1n)).toString();
 
+// nestedId drops the sign of a source id, so a nested id names one of two.
+const signedIds = fileID => [fileID, (BigInt(fileID) - (1n << 63n)).toString()];
+
 // The document of a target, in the file itself or in a prefab nested in it; null when no file lists it.
 function findDocument(st, fileID) {
     if (!isFileId(fileID)) return null;
-    // nestedId drops the sign of a source id.
-    const own = st.documents.get(fileID) ?? st.documents.get((BigInt(fileID) - (1n << 63n)).toString());
+    const [id, negative] = signedIds(fileID);
+    const own = st.documents.get(id) ?? st.documents.get(negative);
     if (own) return own;
     for (const [instanceId, inst] of st.instanceClones || []) {
         const nested = findDocument(inst.sub, nestedId(fileID, instanceId));
         if (nested) return nested;
     }
     return null;
+}
+
+// The node and the class of a target, in the file itself or in a prefab nested in it. `removed` is set when an instance
+// in between took the target out: a change of it has no effect. Empty when no file lists it.
+function targetOf(st, fileID) {
+    if (!isFileId(fileID)) return {};
+    for (const id of signedIds(fileID)) {
+        if (st.removedIds.has(id)) return { removed: true };
+        if (st.anchorToNode.has(id)) return { nodeId: st.anchorToNode.get(id), type: st.anchorTypes.get(id) };
+    }
+    for (const [instanceId, inst] of st.instanceClones || []) {
+        if (inst.hasOtherIds) continue;
+        const nested = targetOf(inst.sub, nestedId(fileID, instanceId));
+        if (nested.removed) return nested;
+        if (nested.nodeId) return { nodeId: inst.map.get(nested.nodeId), type: nested.type };
+    }
+    return {};
+}
+
+// True when the root is an object of a file: a target that no file lists is then another object. A model can have
+// ids of an older kind, which no file lists.
+function isRootListed(st) {
+    for (const inst of st.instanceClones?.values() ?? [])
+        if (inst.rootCloneId === st.rootIds[0]) return isRootListed(inst.sub);
+    return !st.isFbx;
 }
 
 // True for a component that has no node, such as a collider or a script. A target that no file lists is not one: the
@@ -1359,9 +1427,9 @@ function indexNestedComponentAliases(st, docs, leaveOut) {
     }
     for (const [instanceId, inst] of st.instanceClones || []) {
         const refs = refsByInstance.get(instanceId);
-        if (!refs || refs.some(d => String(d.data.m_CorrespondingSourceObject.guid || '').toLowerCase() !== inst.sourceGuid
-            || !isFileId(d.data.m_CorrespondingSourceObject.fileID) || nestedId(d.data.m_CorrespondingSourceObject.fileID, instanceId) !== d.anchor))
-            continue;
+        inst.hasOtherIds = !!refs?.some(d => String(d.data.m_CorrespondingSourceObject.guid || '').toLowerCase() !== inst.sourceGuid
+            || !isFileId(d.data.m_CorrespondingSourceObject.fileID) || nestedId(d.data.m_CorrespondingSourceObject.fileID, instanceId) !== d.anchor);
+        if (!refs || inst.hasOtherIds) continue;
         for (const [anchor, type] of inst.sub.anchorTypes) {
             if (type !== '23' && type !== '33') continue;
             const alias = nestedId(anchor, instanceId), clone = inst.map.get(inst.sub.anchorToNode.get(anchor));
@@ -1390,34 +1458,36 @@ function isSingleModel(st) {
     return st.nodes.size === 1 && (st.isFbx || (!!inst && isSingleModel(inst.sub)));
 }
 
+const listOf = value => (Array.isArray(value) ? value : []);
+
 // The name of an instance: its own, or that of its prefab.
 function instanceName(ctx, doc) {
-    const guid = String(doc.data.m_SourcePrefab?.guid || '').toLowerCase(), mods = doc.data.m_Modification?.m_Modifications;
-    const rename = Array.isArray(mods) ? mods.find(m => m?.propertyPath === 'm_Name' && m.value) : null;
+    const guid = String(doc.data.m_SourcePrefab?.guid || '').toLowerCase();
+    const rename = listOf(doc.data.m_Modification?.m_Modifications).find(m => m?.propertyPath === 'm_Name' && m.value);
     return String(rename?.value ?? (ctx.pkg.has(guid) ? fbxStem(ctx, guid) : `prefab ${guid}`));
 }
 
 // Takes the objects and components that the instance removes out of its clone. A component without a node, such as a
 // collider, was never converted.
-function applyRemovals(st, sub, map, mod, leaveOverrideOut) {
-    const listOf = value => (Array.isArray(value) ? value : []).filter(ref => (ref?.fileID ?? '0') !== '0');
-    for (const ref of listOf(mod.m_RemovedGameObjects))
-        if (!sub.anchorToNode.has(ref.fileID)) leaveOverrideOut(`Unresolved removed object ${ref.fileID}, so it is still there`);
-    for (const ref of [...listOf(mod.m_RemovedGameObjects), ...listOf(mod.m_RemovedComponents)]) {
-        const node = st.nodes.get(map.get(sub.anchorToNode.get(ref.fileID)));
+function applyRemovals(st, sub, map, mod, instanceId, leaveOverrideOut) {
+    const idsOf = value => listOf(value).map(ref => ref?.fileID ?? '0').filter(id => id !== '0');
+    const objects = idsOf(mod.m_RemovedGameObjects);
+    for (const id of [...objects, ...idsOf(mod.m_RemovedComponents)]) {
+        const { nodeId, type, removed } = targetOf(sub, id);
+        if (isFileId(id)) st.removedIds.add(nestedId(id, instanceId));
+        const node = st.nodes.get(map.get(nodeId));
+        if (!node && !removed && objects.includes(id)) leaveOverrideOut(`Unresolved removed object ${id}, so it is still there`);
         if (!node) continue;
-        const type = sub.anchorTypes.get(ref.fileID);
         if (type === '1') node.active = false;
         else if (type === '23' || type === '33') removeMesh(node);
     }
 }
 
 // Expand one PrefabInstance doc into `st` by cloning the source structure
-// and applying m_Modifications. Unknown mod targets (Unity's hash-computed
-// fileIDs for nested-prefab internals, or FBX importer internals) are routed
-// to the instance ROOT node — the dominant Synty case is a single-node prop.
+// and applying m_Modifications. A target that no file lists is an object of a
+// model: a single-node prop takes it at its root, and the report names the rest.
 function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
-    const mod = doc.data.m_Modification || {};
+    const mod = doc.data.m_Modification || {}, modifications = listOf(mod.m_Modifications);
     const srcGuid = doc.data.m_SourcePrefab && String(doc.data.m_SourcePrefab.guid || '').toLowerCase();
     const where = `${ctx.pkg.get(st.sourceGuid).assetPath}: ${instanceName(ctx, doc)}`;
     let sub = null;
@@ -1449,7 +1519,7 @@ function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
         const c = st.nodes.get(map.get(sid));
         c.father = snode.father ? map.get(snode.father) : null;
     }
-    const groupState = lodSource.cloneGroups(st, sub, map, doc.anchor, mod.m_Modifications);
+    const groupState = lodSource.cloneGroups(st, sub, map, doc.anchor, modifications);
     const rootCloneId = map.get(sub.rootIds[0]);
     const rootClone = st.nodes.get(rootCloneId);
     // Instance root attaches into the CONTAINER file via m_TransformParent.
@@ -1470,24 +1540,24 @@ function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
     // Object references are not scalar properties. A missing/null replacement
     // must clear the inherited mesh; an unsupported replacement must never
     // silently render the inherited FBX in its place.
-    for (const m of mod.m_Modifications || []) {
+    for (const m of modifications) {
         if (m?.propertyPath !== 'm_Mesh' || groupState.handled.has(m)) continue;
         const target = m.target;
         if (!target || String(target.guid || '').toLowerCase() !== srcGuid) {
-            leaveOverrideOut(`Mesh override target ${target?.guid}/${target?.fileID} is outside the prefab`);
+            leaveOverrideOut(`Mesh override target ${target?.guid ?? 'no guid'}/${target?.fileID ?? 'no id'} is outside the prefab`);
             continue;
         }
         // A mesh collider (64), a skinned renderer (137), and a particle renderer (199) are not converted.
         if (['64', '137', '199'].includes(findDocument(sub, target.fileID)?.classId)) continue;
-        const sid = sub.anchorToNode.get(target.fileID);
-        const type = sub.anchorTypes.get(target.fileID);
-        let node = sid && type === '33' ? st.nodes.get(map.get(sid)) : null;
+        const { nodeId, type, removed } = targetOf(sub, target.fileID);
+        if (removed) continue;
+        let node = nodeId && type === '33' ? st.nodes.get(map.get(nodeId)) : null;
         if (!node && isSingleModel(sub) && !findDocument(sub, target.fileID)) node = rootClone;
         if (!node) {
-            leaveOverrideOut(`Unresolved MeshFilter override ${target.fileID}, so the mesh of the prefab stays`);
+            leaveOverrideOut(`Unresolved MeshFilter override ${target.fileID ?? 'no id'}, so the mesh of the prefab stays`);
         } else if (!m.objectReference || m.objectReference.fileID === undefined) {
             removeMesh(node);
-            node.problems.push({ kind: 'mesh.leftOut', reason: `Missing MeshFilter objectReference ${target.fileID}` });
+            node.problems.push({ kind: 'mesh.leftOut', reason: `Missing MeshFilter objectReference ${target.fileID ?? 'no id'}` });
         } else {
             bindMesh(node, m.objectReference, st);
         }
@@ -1515,21 +1585,21 @@ function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
     const kMaxMaterialSlots = 4096; // far above a real mesh; a larger number is damage, and would fill the memory
     {
         const matByTarget = new Map(); // target fileID -> { size, slots: Map<idx, matGuid|null> }
-        for (const m of (mod.m_Modifications || [])) {
+        for (const m of modifications) {
             if (!m || !m.propertyPath || !m.target || groupState.handled.has(m)) continue;
             const t = m.target.fileID || '0';
             const sz = /^m_Materials\.Array\.size$/.exec(m.propertyPath);
             const dm = /^m_Materials\.Array\.data\[(\d+)\]$/.exec(m.propertyPath);
             if (!sz && !dm) continue;
             if (String(m.target.guid || '').toLowerCase() !== srcGuid) {
-                noteDropped('prefab.materialTarget', `Target ${m.target.guid}/${t} is outside source ${srcGuid}`, ctx.verbose);
+                leaveOverrideOut(`Material override target ${m.target.guid ?? 'no guid'}/${t} is outside the prefab`);
                 continue;
             }
             if (!matByTarget.has(t)) matByTarget.set(t, { size: null, slots: new Map() });
             const rec = matByTarget.get(t);
             if (sz) {
                 if (/^\d+$/.test(String(m.value)) && Number(m.value) <= kMaxMaterialSlots) rec.size = Number(m.value);
-                else leaveOverrideOut(`Invalid material array size ${m.value}`);
+                else leaveOverrideOut(`Invalid material array size ${m.value ?? 'no value'}`);
             }
             else {
                 const idx = parseInt(dm[1], 10);
@@ -1554,13 +1624,13 @@ function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
             const singleTarget = matByTarget.size === 1;
             for (const [t, rec] of matByTarget) {
                 materialSeenTargets.add(t);
-                const sid = sub.anchorToNode.get(t);
-                let node = sid ? st.nodes.get(map.get(sid)) : null;
-                if (!sub.isFbx && !['23', '137'].includes(sub.anchorTypes.get(t))) node = null;
+                const { nodeId, type, removed } = targetOf(sub, t);
+                if (removed) continue;
+                let node = ['23', '137'].includes(type) ? st.nodes.get(map.get(nodeId)) : null;
                 if (!node && singleTarget && sub.isFbx) node = soleMeshClone;
                 if (!node) {
                     stats.droppedMaterialOverrides += [...rec.slots.values()].filter(Boolean).length;
-                    noteDropped('prefab.materialTarget', `Unresolved renderer ${srcGuid}/${t}`, ctx.verbose);
+                    leaveOverrideOut('No file lists the object with the changed m_Materials');
                     continue;
                 }
                 if (rec.size !== null) {
@@ -1585,22 +1655,23 @@ function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
     // computed id (Synty variant prefabs: prefab wrapping an FBX).
     let rootTransformCorr = null, rootGoCorr = null;
     if (strippedRefs) {
-        const un4 = strippedRefs.t4.filter(c => !sub.anchorToNode.has(c));
-        const un1 = strippedRefs.t1.filter(c => !sub.anchorToNode.has(c));
+        const isUnlisted = c => { const { nodeId, removed } = targetOf(sub, c); return !nodeId && !removed; };
+        const un4 = strippedRefs.t4.filter(isUnlisted);
+        const un1 = strippedRefs.t1.filter(isUnlisted);
         if (un4.length === 1) rootTransformCorr = un4[0];
         if (un1.length === 1) rootGoCorr = un1[0];
     }
 
     // Apply modifications grouped by target fileID.
     const groups = new Map();
-    for (const m of (mod.m_Modifications || [])) {
+    for (const m of modifications) {
         if (!m || !m.target || m.propertyPath === 'm_Mesh' || groupState.handled.has(m)) continue;
         const t = m.target.fileID || '0';
         if (!groups.has(t)) groups.set(t, []);
         groups.get(t).push(m);
     }
-    const NAMEISH = new Set(['m_Name', 'm_TagString', 'm_Layer', 'm_StaticEditorFlags', 'm_RootOrder',
-        'm_LocalEulerAnglesHint.x', 'm_LocalEulerAnglesHint.y', 'm_LocalEulerAnglesHint.z']);
+    const singleModel = isSingleModel(sub);
+    const rootListed = isRootListed(sub) || [...groups.keys()].some(target => targetOf(sub, target).nodeId === sub.rootIds[0]);
     let rootTrsApplied = false, rootNameApplied = false;
     for (const [target, mods] of groups) {
         // Material-override group already handled by the recovery pass above
@@ -1614,45 +1685,34 @@ function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
             leaveOverrideOut(`Invalid override target ${target}`);
             continue;
         }
-        let nid = sub.anchorToNode.get(target);
-        let node = nid ? st.nodes.get(map.get(nid)) : null;
+        const { nodeId, removed } = targetOf(sub, target);
+        if (removed) continue;
+        let node = nodeId ? st.nodes.get(map.get(nodeId)) : null;
         if (!node && isComponentWithoutNode(sub, target)) continue;
         if (!node) {
-            const hasTrs = mods.some(m => TRS_PROPS.has(m.propertyPath));
-            if (target === rootTransformCorr || target === rootGoCorr) {
-                node = rootClone;
-                if (hasTrs) rootTrsApplied = true;
-                if (mods.some(m => m.propertyPath === 'm_Name')) rootNameApplied = true;
-            } else if (hasTrs) {
-                if (rootTransformCorr) { stats.droppedDeepTrsOverrides++; continue; }
-                if (rootTrsApplied) { stats.modTargetConflicts++; continue; }
-                rootTrsApplied = true;
-                stats.modTargetFallbacks++;
-                node = rootClone;
-            } else {
-                // Non-TRS group. A rename-only group belongs to the root GO in
-                // the dominant case; anything else with a known root id is a
-                // deep override we cannot place (dropped, counted).
-                const nameOnly = mods.every(m => NAMEISH.has(m.propertyPath));
-                const hasName = mods.some(m => m.propertyPath === 'm_Name');
-                if (hasName && nameOnly && !rootNameApplied) {
-                    rootNameApplied = true;
-                    stats.modTargetFallbacks++;
-                    node = rootClone;
-                } else if (!rootTransformCorr) {
-                    stats.modTargetFallbacks++;
-                    node = rootClone;
-                } else {
-                    stats.droppedDeepPropOverrides++;
-                    if (mods.some(m => m.propertyPath === 'm_IsActive' && !truthy01(m.value)))
-                        stats.droppedDeepActiveDisables++;
-                    continue;
-                }
+            const used = [...new Set(mods.map(m => m.propertyPath))].filter(p => TRS_PROPS.has(p) || OBJECT_PROPS.has(p));
+            if (!used.length) continue;
+            const hasTrs = used.some(p => TRS_PROPS.has(p)), hasName = used.includes('m_Name');
+            const isKnownRoot = target === rootTransformCorr || target === rootGoCorr || findDocument(sub, target)?.classId === '224';
+            // An instance names its root, and places it: the first target with a name or a place is the root. Another
+            // change goes there only when the prefab has no second object.
+            const isRoot = isKnownRoot || (!rootListed && (hasTrs ? !rootTransformCorr && !rootTrsApplied
+                : (hasName && !rootNameApplied) || (singleModel && !rootTransformCorr)));
+            if (!isRoot) {
+                if (hasTrs) stats[rootTransformCorr ? 'droppedDeepTrsOverrides' : 'modTargetConflicts']++;
+                else stats.droppedDeepPropOverrides++;
+                if (mods.some(m => m.propertyPath === 'm_IsActive' && !truthy01(m.value))) stats.droppedDeepActiveDisables++;
+                leaveOverrideOut(`No file lists the object with the changed ${used.join(', ')}`);
+                continue;
             }
+            if (hasTrs) rootTrsApplied = true;
+            if (hasName) rootNameApplied = true;
+            if (!isKnownRoot) stats.modTargetFallbacks++;
+            node = rootClone;
         }
         for (const m of mods) applyModification(node, m.propertyPath, m.value);
     }
-    applyRemovals(st, sub, map, mod, leaveOverrideOut);
+    applyRemovals(st, sub, map, mod, doc.anchor, leaveOverrideOut);
 
     // Register for stripped-doc alias resolution (pass 4 of the container).
     if (!st.instanceClones) st.instanceClones = new Map();
@@ -1793,8 +1853,8 @@ function resolveSceneSkybox(ctx) {
         return null;
     }
     let mat = null;
-    try { mat = skybox.parseUnitySkyboxMat(fs.readFileSync(path.join(entry.dir, 'asset'), 'utf8')); }
-    catch (e) { warn(`skybox material ${entry.assetPath} unreadable: ${e.message}`, ctx.verbose); return null; }
+    try { mat = skybox.parseUnitySkyboxMat(readAsset(entry, 'utf8')); }
+    catch (e) { warn(`skybox material ${entry.assetPath} unreadable: ${reasonOf(e)}`, ctx.verbose); return null; }
     if (!mat || !mat.isBuiltinCubemap || !mat.texGuid) {
         warn(`skybox material ${entry.assetPath} is not builtin Skybox/Cubemap with a bound _Tex `
            + `(shader fileID ${mat ? mat.shaderFileId : '?'}) — procedural sky stays`, ctx.verbose);
@@ -1838,9 +1898,9 @@ function resolveSceneSkybox(ctx) {
         const t0 = Date.now();
         try {
             stats = skybox.convertDdsCubemapToEquirectHdr(
-                fs.readFileSync(srcAbs), outAbs, kSkyboxEquirectMaxWidth, mult);
+                readAsset(texEntry), outAbs, kSkyboxEquirectMaxWidth, mult);
         } catch (e) {
-            warn(`skybox cubemap conversion failed: ${e.message} — procedural sky stays`, ctx.verbose);
+            warn(`skybox cubemap conversion failed: ${reasonOf(e)} — procedural sky stays`, ctx.verbose);
             return null;
         }
         fs.writeFileSync(metaAbs, JSON.stringify(bakeParams));
@@ -2162,8 +2222,8 @@ function emitScene(ctx, st, sceneName) {
     // the caller then disables the renderer instead of drawing a wrong mesh.
     const emitMaterialRef = (n, slot) => {
         const ug = remapPropWaterSubmesh(n, materialGuidAt(n, slot));
-        if (!ug) return false;
-        const m = convertOrLeaveOut(ctx, ug, 'material.leftOut', ctx.pkg.get(ug)?.assetPath ?? ug, () => resolveMaterial(ctx, ug));
+        if (!ug || ug === n.meshRef?.guid) return false; // the mesh has the materials of its own model
+        const m = convertOrLeaveOut(ctx, ug, 'material.leftOut', ctx.pkg.get(ug)?.assetPath ?? objectPath(st, n.id), () => resolveMaterial(ctx, ug));
         if (m) {
             out.push(`MeshRenderer.material = [path="${m.path}" guid="${m.guid}"]`);
             emitted.materialsBound++;
@@ -2330,7 +2390,7 @@ function emitScene(ctx, st, sceneName) {
                     noteDropped('volume grade', `ColorLookup (LUT texture format '${ext}' not supported yet; PNG strips only)`, ctx.verbose);
                 } else {
                     try {
-                        const img = decodePng(fs.readFileSync(path.join(entry.dir, 'asset')));
+                        const img = decodePng(readAsset(entry));
                         if (img.width !== img.height * img.height)
                             throw new Error(`${img.width}x${img.height} is not a LUT strip (width must equal height^2)`);
                         // ASSET-ROOT-relative name, same rule as the SMH bake below.
@@ -2345,7 +2405,7 @@ function emitScene(ctx, st, sceneName) {
                         out.push(`CubeLutEffect.lutAsset = [path="${lutName}" guid=""]`);
                         warn(`volume ColorLookup ${path.basename(entry.assetPath)} (${img.height}^3 strip) -> assets/${lutName}, contribution ${fmtF(contrib)}`, ctx.verbose);
                     } catch (err) {
-                        noteDropped('volume grade', `ColorLookup (${path.basename(entry.assetPath)}: ${err.message})`, ctx.verbose);
+                        noteDropped('volume grade', `ColorLookup (${path.basename(entry.assetPath)}: ${reasonOf(err)})`, ctx.verbose);
                     }
                 }
             }
@@ -2635,7 +2695,7 @@ function meshAssetOrLeaveOut(ctx, source, where) {
         catch (err) { throw new Error(`${entry.assetPath}: ${reasonOf(err)}`); }
         // Without a project folder no model is copied, and the count of unresolved meshes says it.
         if (!ref && !entry) throw new Error(`the package does not have the mesh asset ${source.guid}`);
-        if (!ref && ctx.modelSeedDir) throw new Error(`${entry.assetPath}: the model could not be copied into the project`);
+        if (!ref && ctx.modelSeedDir) throw new Error(`${entry.assetPath}: the path of the model is not valid`);
         return ref;
     });
 }
@@ -2653,7 +2713,7 @@ function resolveSerializedMesh(ctx, source, entry) {
     const cache = ctx.serializedMeshes ||= new Map();
     const key = `${source.guid}/${source.fileID}`;
     if (cache.has(key)) return cache.get(key);
-    const mesh = readUnityMesh(fs.readFileSync(path.join(entry.dir, 'asset'), 'utf8'), source.fileID);
+    const mesh = readUnityMesh(readAsset(entry, 'utf8'), source.fileID);
     if (!ctx.modelSeedDir) throw new Error('Serialized Unity Mesh conversion requires --project');
     const relative = `SerializedMeshes/${source.guid}/${source.fileID}.glb`;
     const meshName = sanitizeName(mesh.rootMeshName) || 'UnityMesh';
@@ -2700,7 +2760,7 @@ function resolveMeshAsset(ctx, source) {
 // after the editor's move pass, so there is no "import your models first"
 // pre-step. Already-imported project models always win (the assetdb branch
 // above), so re-imports never duplicate content. Returns null when the guid
-// is not a pack FBX or the copy failed (the caller then reports UNRESOLVED).
+// is not a pack FBX (the caller then reports UNRESOLVED).
 function seedPackModel(ctx, unityFbxGuid) {
     if (!ctx.modelSeedDir) return null;
     const e = ctx.pkg.get(unityFbxGuid);
@@ -2709,15 +2769,7 @@ function seedPackModel(ctx, unityFbxGuid) {
     if (packRel.split('/').some((seg) => seg === '' || seg === '..')) return null;
     const rel = `${kModelSeedRel}/${packRel}`;
     const dest = path.join(ctx.modelSeedDir, packRel);
-    try {
-        if (!fs.existsSync(dest)) {
-            fs.mkdirSync(path.dirname(dest), { recursive: true });
-            fs.copyFileSync(path.join(e.dir, 'asset'), dest);
-        }
-    } catch (err) {
-        warn(`failed to seed pack model ${e.assetPath}: ${err.message}`, ctx.verbose);
-        return null;
-    }
+    copyAsset(e, dest);
     recordOutput(ctx, dest, 'model');
     progressItem('models', rel);
     return { guid: '', path: rel, seeded: true };
@@ -2898,13 +2950,13 @@ function resolveTexture(ctx, unityTexGuid, texKind) {
             const rel = kTexCopyRel + '/' + destName;
             const dest = path.join(ctx.texCopyDir, destName);
             try {
-                if (!fs.existsSync(dest)) fs.copyFileSync(path.join(e.dir, 'asset'), dest);
+                copyAsset(e, dest);
                 ref = { guid: deterministicGuid(rel), path: rel };
                 ctx.matStats.texCopied++;
                 recordOutput(ctx, dest, 'texture');
                 progressItem('textures', rel);
             } catch (err) {
-                warn(`failed to copy texture ${e.assetPath}: ${err.message}`, ctx.verbose);
+                noteLeftOut('texture.leftOut', e.assetPath, reasonOf(err));
                 ctx.matStats.texUnresolved++;
             }
         } else {
@@ -2912,6 +2964,8 @@ function resolveTexture(ctx, unityTexGuid, texKind) {
             ctx.matStats.texUnresolved++;
         }
     } else {
+        if (!BUILTIN_GUIDS.has(unityTexGuid.toLowerCase()))
+            noteLeftOut('texture.leftOut', unityTexGuid.toLowerCase(), 'the package does not have it');
         ctx.matStats.texUnresolved++;
     }
     texRefCache.set(cacheKey, ref);
@@ -3472,6 +3526,7 @@ function ensureSurfaceShaderCopied(ctx, rel) {
             return 'skipped-user-modified';
         }
     } catch (err) {
+        if (fs.existsSync(src)) throw err;
         warn(`surface shader not copied (${src}): ${err.message} — the referencing .material will not resolve its surface`, ctx.verbose);
         return 'error';
     }
@@ -3646,57 +3701,59 @@ function famStat(ctx, family) {
     return s;
 }
 
+function readMaterial(ctx, guid) {
+    const e = ctx.pkg.get(guid);
+    if (!e) throw new Error(`the package does not have the material ${guid}`);
+    if (path.extname(e.assetPath).toLowerCase() !== '.mat') throw new Error('it is no material file');
+    const info = parseUnityMat(readAsset(e, 'utf8'));
+    if (!info) throw new Error('it holds no material');
+    return info;
+}
+
 // Generate (once) the .material for a Unity material guid; return { path, guid }
-// for the scene ref, or null if it needs no override (plain) or is unresolvable.
+// for the scene ref, or null if it needs no override (plain) or is a builtin one.
+// Throws the reason when the material cannot be read.
 function resolveMaterial(ctx, unityMatGuid) {
     if (!ctx.matOutDir) return null;
     if (ctx.materialCache.has(unityMatGuid)) return ctx.materialCache.get(unityMatGuid);
-    let result = null;
-    const e = ctx.pkg.get(unityMatGuid);
-    if (e && path.extname(e.assetPath).toLowerCase() === '.mat') {
-        let text = null;
-        try { text = fs.readFileSync(path.join(e.dir, 'asset'), 'utf8'); } catch { /* unreadable */ }
-        const info = text ? parseUnityMat(text) : null;
-        if (info) {
-            const name = path.basename(e.assetPath, '.mat');
-            const cls = classifyMaterial(info, name);
-            const fam = famStat(ctx, cls.family);
-            if (cls.note) fam.note = cls.note;
-            if (cls.hideMesh) ctx.matHide.add(unityMatGuid);
-            if (!cls.mappable) {
-                // No OpenPBR analogue: leave the renderer at its FBX default rather
-                // than emit a scraped-garbage material (Aurora used to ship a fully
-                // transparent green tint). Recorded for the per-scene audit report.
-                fam.fallback++;
-                ctx.matStats.fallbackUnmappable++;
-                ctx.matStats.fallbackList.push({ name, shader: info.shaderGuid || 'null', reason: cls.reason });
-            } else {
-                const { doc, needsFidelity } = cls.surface === 'triplanar_pbr'
-                    ? buildTriplanarDoc(ctx, info, name)
-                    : cls.surface === 'water_stylized'
-                    ? buildWaterDoc(ctx, info, name)
-                    : cls.surface === 'waterfall_fx'
-                    ? buildFallsDoc(ctx, info, name)
-                    : buildMaterialDoc(ctx, info, name, cls);
-                if (needsFidelity) {
-                    const base = sanitizeFileName(name) + '__' + unityMatGuid.slice(0, 8);
-                    const rel = kMatOutRel + '/' + base + '.material';
-                    const matAbs = path.join(ctx.matOutDir, base + '.material');
-                    fs.writeFileSync(matAbs, JSON.stringify(doc, null, 2) + '\n');
-                    recordOutput(ctx, matAbs, 'material');
-                    result = { path: rel, guid: deterministicGuid(rel) };
-                    ctx.matStats.generated++;
-                    fam.generated++;
-                } else {
-                    ctx.matStats.skippedPlain++;
-                    fam.plain++;
-                }
-            }
+    let result = null, info = null;
+    try { if (!BUILTIN_GUIDS.has(unityMatGuid)) info = readMaterial(ctx, unityMatGuid); }
+    finally { if (!info) ctx.matStats.unresolvedMat++; }
+    if (info) {
+        const name = path.basename(ctx.pkg.get(unityMatGuid).assetPath, '.mat');
+        const cls = classifyMaterial(info, name);
+        const fam = famStat(ctx, cls.family);
+        if (cls.note) fam.note = cls.note;
+        if (cls.hideMesh) ctx.matHide.add(unityMatGuid);
+        if (!cls.mappable) {
+            // No OpenPBR analogue: leave the renderer at its FBX default rather
+            // than emit a scraped-garbage material (Aurora used to ship a fully
+            // transparent green tint). Recorded for the per-scene audit report.
+            fam.fallback++;
+            ctx.matStats.fallbackUnmappable++;
+            ctx.matStats.fallbackList.push({ name, shader: info.shaderGuid || 'null', reason: cls.reason });
         } else {
-            ctx.matStats.unresolvedMat++;
+            const { doc, needsFidelity } = cls.surface === 'triplanar_pbr'
+                ? buildTriplanarDoc(ctx, info, name)
+                : cls.surface === 'water_stylized'
+                ? buildWaterDoc(ctx, info, name)
+                : cls.surface === 'waterfall_fx'
+                ? buildFallsDoc(ctx, info, name)
+                : buildMaterialDoc(ctx, info, name, cls);
+            if (needsFidelity) {
+                const base = sanitizeFileName(name) + '__' + unityMatGuid.slice(0, 8);
+                const rel = kMatOutRel + '/' + base + '.material';
+                const matAbs = path.join(ctx.matOutDir, base + '.material');
+                fs.writeFileSync(matAbs, JSON.stringify(doc, null, 2) + '\n');
+                recordOutput(ctx, matAbs, 'material');
+                result = { path: rel, guid: deterministicGuid(rel) };
+                ctx.matStats.generated++;
+                fam.generated++;
+            } else {
+                ctx.matStats.skippedPlain++;
+                fam.plain++;
+            }
         }
-    } else {
-        ctx.matStats.unresolvedMat++;
     }
     ctx.materialCache.set(unityMatGuid, result);
     return result;

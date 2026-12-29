@@ -16,7 +16,7 @@ internal static class Resolvers
             throw new InvalidDataException($"Unsupported MeshFilter asset ({source.FileId})");
         if (string.IsNullOrEmpty(source.FileId)) throw new InvalidDataException($"Serialized Mesh reference has no fileID: {source.Guid}");
         if (ctx.SerializedMeshes.TryGetValue(source, out AssetRef? cached)) return cached;
-        UnityStaticMesh.Mesh mesh = UnityStaticMesh.Read(Js.ReadFileUtf8(Js.PathJoin(entry.Dir, "asset")), source.FileId);
+        UnityStaticMesh.Mesh mesh = UnityStaticMesh.Read(LeftOutParts.ReadAsset(entry), source.FileId);
         if (ctx.ModelSeedDir == null) throw new InvalidDataException("Serialized Unity Mesh conversion requires --project");
         string relative = $"SerializedMeshes/{source.Guid}/{source.FileId}.glb";
         string destination = Js.PathJoin(ctx.ModelSeedDir, relative);
@@ -50,7 +50,7 @@ internal static class Resolvers
             // Without a project folder no model is copied, and the count of unresolved meshes says it.
             if (result == null && entry == null) throw new InvalidDataException($"the package does not have the mesh asset {source.Guid}");
             if (result == null && ctx.ModelSeedDir != null)
-                throw new InvalidDataException($"{entry!.AssetPath}: the model could not be copied into the project");
+                throw new InvalidDataException($"{entry!.AssetPath}: the path of the model is not valid");
             return result;
         });
     }
@@ -93,19 +93,7 @@ internal static class Resolvers
         if (packRel.Split('/').Any(seg => seg == "" || seg == "..")) return null;
         string rel = $"{Materials.kModelSeedRel}/{packRel}";
         string dest = Js.PathJoin(ctx.ModelSeedDir, packRel);
-        try
-        {
-            if (!File.Exists(dest))
-            {
-                Directory.CreateDirectory(Js.PathDirname(dest));
-                File.Copy(Js.PathJoin(e.Dir, "asset"), dest);
-            }
-        }
-        catch (Exception err)
-        {
-            G.Warn($"failed to seed pack model {e.AssetPath}: {err.Message}", ctx.Verbose);
-            return null;
-        }
+        LeftOutParts.CopyAsset(e, dest);
         ConvertCli.RecordOutput(ctx, dest, "model");
         G.ProgressItem("models", rel);
         return new AssetRef { Guid = "", Path = rel, Seeded = true };

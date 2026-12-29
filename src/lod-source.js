@@ -15,7 +15,7 @@ function indexDocuments(docs) {
 
 function sourceReference(raw, scope, documents, expectedClass) {
     if (!raw || String(raw.fileID) === '0') return null;
-    const fileID = String(raw.fileID), guid = String(raw.guid || scope).toLowerCase();
+    const fileID = String(raw.fileID ?? 'no id'), guid = String(raw.guid || scope).toLowerCase();
     if (!/^-?\d+$/.test(fileID) || !/^[0-9a-f]{32}$/.test(guid))
         throw new Error(`Invalid source reference ${guid}/${fileID}`);
     const ref = { guid, fileID };
@@ -82,7 +82,7 @@ function readGroup(st, doc, ownerNodeId) {
                     const ref = member?.renderer;
                     const nodeId = ref && !ref.guid && st.anchorToNode.get(ref.fileID);
                     if (!nodeId || !['23', '137'].includes(st.anchorTypes.get(ref.fileID)))
-                        throw new Error(`Unresolved LODGroup renderer ${st.sourceGuid}/${ref?.fileID}`);
+                        throw new Error(`Unresolved LODGroup renderer ${st.sourceGuid}/${ref?.fileID ?? 'no id'}`);
                     return { source: { guid: st.sourceGuid, fileID: ref.fileID }, nodeId };
                 }),
             };
@@ -116,18 +116,18 @@ function cloneGroups(st, sub, map, instanceId, modifications) {
         st.lodGroups.push(clone);
     }
     const handled = new Set(), problems = [];
-    for (const mod of modifications || []) {
+    for (const mod of modifications) {
         const target = mod?.target;
         const group = target && sub.anchorToLodGroup.get(target.fileID);
         if (!group) {
             if (mod?.propertyPath?.startsWith('m_LODs') || ['m_Size', 'm_FadeMode', 'm_AnimateCrossFading', 'm_LastLODIsBillboard'].includes(mod?.propertyPath) || mod?.propertyPath?.startsWith('m_LocalReferencePoint')) {
-                problems.push(`Unresolved LODGroup override ${target?.fileID}`);
+                problems.push(`Unresolved LODGroup override ${target?.fileID ?? 'no id'}`);
                 handled.add(mod);
             }
             continue;
         }
         if (String(target.guid || '').toLowerCase() !== sub.sourceGuid) {
-            problems.push(`LODGroup override target ${target.guid}/${target.fileID} is outside the prefab`);
+            problems.push(`LODGroup override target ${target.guid ?? 'no guid'}/${target.fileID} is outside the prefab`);
             handled.add(mod);
             continue;
         }
