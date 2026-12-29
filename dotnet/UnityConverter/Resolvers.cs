@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace GameEngine.UnityConverter;
 
 /// Mesh-asset resolution: assetdb-first, then pack seeding — port of
@@ -53,6 +55,47 @@ internal static class Resolvers
                 throw new InvalidDataException($"{entry!.AssetPath}: the path of the model is not valid");
             return result;
         });
+    }
+
+    // The import of the engine puts the levels "<name>_LOD<n>" of a mesh into one mesh "<name>". Where it leaves them
+    // apart, it finds level 0 by this name too.
+    private static string WithoutLevel(List<FbxScanner.MeshNode> meshes, string meshName)
+    {
+        Match match = kLevelRe.Match(meshName);
+        if (!match.Success) return meshName;
+        string name = match.Groups[1].Value;
+        bool Has(string other) => meshes.Exists(mesh => string.Equals(mesh.MeshName, other, StringComparison.OrdinalIgnoreCase));
+        return (match.Groups[2].Value.All(digit => digit == '0') ? !Has(name) : Has(name) || Has($"{name}_LOD0")) ? name : meshName;
+    }
+    private static readonly Regex kLevelRe = new("^(.+)_lod([0-9]+)$", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    // The name that the engine gives to the mesh of a reference. An older model lists the ids of its meshes in its import
+    // settings; the id of a newer one is a hash of the name of its node. The name of the object decides only when the id
+    // names no mesh of the model.
+    public static string ModelMeshName(Ctx ctx, UnityObjectReference source, string objectName)
+    {
+        PkgEntry? entry = ctx.PkgGet(source.Guid);
+        FbxScanner.Scan? scan = entry != null && entry.AssetPath.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase)
+            ? FbxScanner.ScanFbxMeshNodes(entry) : null;
+        if (string.IsNullOrEmpty(source.FileId)) return Emitter.SanitizeName(WithoutLevel(scan?.Meshes ?? [], objectName)); // the converter took the name from the model
+        if (scan == null || scan.Meshes.Count == 0) return Emitter.SanitizeName(WithoutLevel([], Emitter.WithoutNumber(objectName)));
+        if (scan.NodeNames == null)
+        {
+            scan.NodeNames = [];
+            foreach (FbxScanner.MeshNode mesh in scan.Meshes) scan.NodeNames[XxHash64.Of($"Type:Mesh->{mesh.Name}0")] = mesh.Name;
+            foreach ((string id, string type, string name) in SceneStructure.ReadModelIds(entry!).Ids)
+                if (type == "43") scan.NodeNames[id] = name;
+        }
+        string? nodeName = scan.NodeNames.GetValueOrDefault(source.FileId);
+        List<FbxScanner.MeshNode> found = scan.Meshes.FindAll(mesh => mesh.Name == nodeName);
+        if (found.Count == 0)
+        {
+            string objectMesh = Emitter.WithoutNumber(objectName);
+            found = scan.Meshes.Count > 1 ? scan.Meshes.FindAll(mesh => mesh.Name == objectMesh) : scan.Meshes;
+        }
+        if (found.Count == 1) return Emitter.SanitizeName(WithoutLevel(scan.Meshes, found[0].MeshName));
+        throw new InvalidDataException($"{entry!.AssetPath}: "
+            + (found.Count > 0 ? $"{found.Count} meshes have the name {found[0].Name}" : $"the model has no mesh with the id {source.FileId}"));
     }
 
     public static AssetRef? ResolveMeshAsset(Ctx ctx, UnityObjectReference source)

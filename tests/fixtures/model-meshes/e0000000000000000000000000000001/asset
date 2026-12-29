@@ -1,0 +1,98 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &1000
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 200, guid: e0000000000000000000000000000004, type: 3}
+      propertyPath: m_Name
+      value: Tray
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: e0000000000000000000000000000004, type: 3}
+--- !u!1001 &2000
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 100, guid: e0000000000000000000000000000006, type: 3}
+      propertyPath: m_Name
+      value: Tree
+      objectReference: {fileID: 0}
+    - target: {fileID: 600, guid: e0000000000000000000000000000006, type: 3}
+      propertyPath: m_LODs.Array.data[0].screenRelativeHeight
+      value: 0.7
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: e0000000000000000000000000000006, type: 3}
+--- !u!1001 &3000
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 100, guid: e0000000000000000000000000000006, type: 3}
+      propertyPath: m_Name
+      value: All levels
+      objectReference: {fileID: 0}
+    - target: {fileID: 200, guid: e0000000000000000000000000000006, type: 3}
+      propertyPath: m_Name
+      value: Trunk of all
+      objectReference: {fileID: 0}
+    - target: {fileID: 400, guid: e0000000000000000000000000000006, type: 3}
+      propertyPath: m_Name
+      value: Far trunk of all
+      objectReference: {fileID: 0}
+    - target: {fileID: 500, guid: e0000000000000000000000000000006, type: 3}
+      propertyPath: m_Name
+      value: Far leaves of all
+      objectReference: {fileID: 0}
+    - target: {fileID: 600, guid: e0000000000000000000000000000006, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: e0000000000000000000000000000006, type: 3}
+--- !u!1 &4000
+GameObject:
+  m_Name: Alone
+  m_IsActive: 1
+--- !u!4 &4001
+Transform:
+  m_GameObject: {fileID: 4000}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 0}
+--- !u!33 &4002
+MeshFilter:
+  m_GameObject: {fileID: 4000}
+  m_Mesh: {fileID: 7273112053541625755, guid: e0000000000000000000000000000005, type: 3}
+--- !u!23 &4003
+MeshRenderer:
+  m_GameObject: {fileID: 4000}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_Materials:
+  - {fileID: 0}
+--- !u!1 &4100
+GameObject:
+  m_Name: Stump
+  m_IsActive: 1
+--- !u!4 &4101
+Transform:
+  m_GameObject: {fileID: 4100}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 0}
+--- !u!33 &4102
+MeshFilter:
+  m_GameObject: {fileID: 4100}
+  m_Mesh: {fileID: -8819665001177655450, guid: e0000000000000000000000000000005, type: 3}
+--- !u!23 &4103
+MeshRenderer:
+  m_GameObject: {fileID: 4100}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_Materials:
+  - {fileID: 0}

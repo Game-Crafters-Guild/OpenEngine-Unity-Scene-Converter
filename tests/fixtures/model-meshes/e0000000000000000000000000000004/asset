@@ -1,0 +1,151 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &100
+GameObject:
+  m_Name: Furniture
+  m_IsActive: 1
+--- !u!4 &101
+Transform:
+  m_GameObject: {fileID: 100}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 0}
+--- !u!1 &200
+GameObject:
+  m_Name: Draw_A
+  m_IsActive: 1
+--- !u!4 &201
+Transform:
+  m_GameObject: {fileID: 200}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 101}
+--- !u!33 &202
+MeshFilter:
+  m_GameObject: {fileID: 200}
+  m_Mesh: {fileID: -1597010259425679414, guid: e0000000000000000000000000000002, type: 3}
+--- !u!23 &203
+MeshRenderer:
+  m_GameObject: {fileID: 200}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_Materials:
+  - {fileID: 0}
+--- !u!1 &300
+GameObject:
+  m_Name: SM_Cabinet_Drawer_01 (1)
+  m_IsActive: 1
+--- !u!4 &301
+Transform:
+  m_GameObject: {fileID: 300}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 101}
+--- !u!33 &302
+MeshFilter:
+  m_GameObject: {fileID: 300}
+  m_Mesh: {fileID: 8020387807903361058, guid: e0000000000000000000000000000002, type: 3}
+--- !u!23 &303
+MeshRenderer:
+  m_GameObject: {fileID: 300}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_Materials:
+  - {fileID: 0}
+--- !u!1 &400
+GameObject:
+  m_Name: SM_Cabinet_Drawer_02 (1)
+  m_IsActive: 1
+--- !u!4 &401
+Transform:
+  m_GameObject: {fileID: 400}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 101}
+--- !u!33 &402
+MeshFilter:
+  m_GameObject: {fileID: 400}
+  m_Mesh: {fileID: 4242, guid: e0000000000000000000000000000002, type: 3}
+--- !u!23 &403
+MeshRenderer:
+  m_GameObject: {fileID: 400}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_Materials:
+  - {fileID: 0}
+--- !u!1 &500
+GameObject:
+  m_Name: Lost
+  m_IsActive: 1
+--- !u!4 &501
+Transform:
+  m_GameObject: {fileID: 500}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 101}
+--- !u!33 &502
+MeshFilter:
+  m_GameObject: {fileID: 500}
+  m_Mesh: {fileID: 4242, guid: e0000000000000000000000000000002, type: 3}
+--- !u!23 &503
+MeshRenderer:
+  m_GameObject: {fileID: 500}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_Materials:
+  - {fileID: 0}
+--- !u!1 &600
+GameObject:
+  m_Name: Cover
+  m_IsActive: 1
+--- !u!4 &601
+Transform:
+  m_GameObject: {fileID: 600}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 101}
+--- !u!33 &602
+MeshFilter:
+  m_GameObject: {fileID: 600}
+  m_Mesh: {fileID: 1574659962625133428, guid: e0000000000000000000000000000003, type: 3}
+--- !u!23 &603
+MeshRenderer:
+  m_GameObject: {fileID: 600}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_Materials:
+  - {fileID: 0}
+--- !u!1 &700
+GameObject:
+  m_Name: Pot
+  m_IsActive: 1
+--- !u!4 &701
+Transform:
+  m_GameObject: {fileID: 700}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 101}
+--- !u!33 &702
+MeshFilter:
+  m_GameObject: {fileID: 700}
+  m_Mesh: {fileID: -2229660394518867411, guid: e0000000000000000000000000000003, type: 3}
+--- !u!23 &703
+MeshRenderer:
+  m_GameObject: {fileID: 700}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_Materials:
+  - {fileID: 0}

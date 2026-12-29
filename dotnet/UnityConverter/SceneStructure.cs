@@ -172,24 +172,19 @@ internal static class SceneStructure
             var parts = new List<ModelPart>();
             if (!root.NonStaticFbx)
             {
-                if (!G.FbxNodeCache.TryGetValue(unityGuid, out List<FbxScanner.MeshNode>? scan))
+                if (FbxScanner.ScanFbxMeshNodes(pkgEntry) is { Meshes: { Count: > 0 } meshes } scan)
                 {
-                    scan = FbxScanner.ScanFbxMeshNodes(LeftOutParts.AssetFile(pkgEntry));
-                    G.FbxNodeCache[unityGuid] = scan;
-                }
-                if (scan is { Count: > 0 })
-                {
-                    FbxScanner.MeshNode rootScan = scan.FirstOrDefault(n => n.Name == stem)
-                        ?? scan.FirstOrDefault(n => n.Parent == null)
-                        ?? scan[0];
-                    root.MeshName = rootScan.Name;
+                    FbxScanner.MeshNode rootScan = meshes.FirstOrDefault(n => n.Name == stem)
+                        ?? meshes.FirstOrDefault(n => n.Parent == null)
+                        ?? meshes[0];
+                    root.MeshName = rootScan.MeshName;
                     parts.Add(new ModelPart(rootScan.Name, root.Id, IsBody: true, HasParts: false));
-                    foreach (FbxScanner.MeshNode sn in scan)
+                    foreach (FbxScanner.MeshNode sn in scan.CanSplit ? meshes : [])
                     {
                         if (sn == rootScan || FbxScanner.kFbxAuxNodeRe.IsMatch(sn.Name)) continue;
                         SceneNode child = SceneNode.Make(sn.Name);
                         child.MeshRef = new UnityObjectReference(unityGuid, null);
-                        child.MeshName = sn.Name;
+                        child.MeshName = sn.MeshName;
                         child.NonStaticFbx = false;
                         child.Pos =
                         [
@@ -553,19 +548,29 @@ internal static class SceneStructure
     // A mesh of a model.
     private sealed record ModelPart(string Name, string NodeId, bool IsBody, bool HasParts);
 
-    // The ids that a model gives to its objects. A model with ids of the older kind lists them in its import settings,
-    // with the name of each object; the class is in the id. Of the newer kind, only the ids at the root are known.
-    private static void IndexModelIds(FileStructure st, PkgEntry entry, List<ModelPart> parts)
+    // The ids that an older model lists in its import settings. The class is in an id of that kind. HasNewerIds is set
+    // for a model of the newer kind, whose ids are hashes.
+    internal static (List<(string Id, string Type, string Name)> Ids, bool HasNewerIds) ReadModelIds(PkgEntry entry)
     {
         string settingsFile = Js.PathJoin(entry.Dir, "asset.meta");
         string settings = File.Exists(settingsFile) ? Js.ReadFileUtf8(settingsFile) : "";
-        foreach ((string rootType, string rootId) in kModelRootIds) Index(rootId, rootType, st.RootIds[0]);
-        st.IsRootListed = kNewerModelIdsRe.IsMatch(settings);
+        var ids = new List<(string Id, string Type, string Name)>();
         foreach (Match match in kModelIdRe.Matches(settings))
         {
             string first = match.Groups[1].Value, name = match.Groups[3].Value.Trim();
-            string id = match.Groups[2].Success ? match.Groups[2].Value : first;
-            string type = match.Groups[2].Success ? first : first.Length > 5 ? first[..^5] : "";
+            ids.Add(match.Groups[2].Success ? (match.Groups[2].Value, first, name) : (first, first.Length > 5 ? first[..^5] : "", name));
+        }
+        return (ids, kNewerModelIdsRe.IsMatch(settings));
+    }
+
+    // The nodes of the ids that a model gives to its objects. Of the newer kind, only the ids at the root are known.
+    private static void IndexModelIds(FileStructure st, PkgEntry entry, List<ModelPart> parts)
+    {
+        var (ids, hasNewerIds) = ReadModelIds(entry);
+        foreach ((string rootType, string rootId) in kModelRootIds) Index(rootId, rootType, st.RootIds[0]);
+        st.IsRootListed = hasNewerIds;
+        foreach ((string id, string type, string name) in ids)
+        {
             bool isRenderer = type is "23" or "33" or "137";
             if (name == "//RootNode")
             {
@@ -711,8 +716,8 @@ internal static class SceneStructure
 
     // Takes the objects and components that the instance removes out of its clone. A component without a node, such as a
     // collider, was never converted.
-    private static void ApplyRemovals(FileStructure st, FileStructure sub, Dictionary<string, string> map, YamlMap mod, string instanceId,
-        Action<string> leaveOverrideOut)
+    private static void ApplyRemovals(FileStructure st, FileStructure sub, Dictionary<string, string> map, Dictionary<LodSourceGroup, LodSourceGroup> groupClones,
+        YamlMap mod, string instanceId, Action<string> leaveOverrideOut)
     {
         List<string> ListOf(string key) => (mod.List(key) ?? []).OfType<YamlMap>().Select(r => r.Str("fileID") ?? "0").Where(id => id != "0").ToList();
         List<string> objects = ListOf("m_RemovedGameObjects");
@@ -720,6 +725,7 @@ internal static class SceneStructure
         {
             (string? nodeId, string? type, bool removed) = TargetOf(sub, id);
             if (kFileIdRe.IsMatch(id)) st.RemovedIds.Add(NestedId(id, instanceId));
+            if (sub.AnchorToLodGroup.TryGetValue(id, out LodSourceGroup? group)) groupClones[group].Enabled = false;
             SceneNode? node = nodeId != null ? st.TryGet(map.GetValueOrDefault(nodeId)) : null;
             if (node == null && !removed && objects.Contains(id)) leaveOverrideOut($"Unresolved removed object {id}, so it is still there");
             if (node == null) continue;
@@ -1023,7 +1029,7 @@ internal static class SceneStructure
             foreach (Modification m in groupMods)
                 ApplyModification(node, m.PropertyPath, m.Value, type);
         }
-        ApplyRemovals(st, sub, map, mod, doc.Anchor, LeaveOverrideOut);
+        ApplyRemovals(st, sub, map, groupState.Clones, mod, doc.Anchor, LeaveOverrideOut);
 
         st.InstanceClones ??= [];
         st.InstanceClones[doc.Anchor] = new InstanceClone { SourceGuid = srcGuid!, Sub = sub, Map = map, GroupClones = groupState.Clones, RootCloneId = rootCloneId };

@@ -539,7 +539,7 @@ export function buildCorpus(root) {
     }
 
     // ---- packages that both test suites read too ----
-    for (const [name, scene] of [['builtin-plane', 'BuiltinPlane.unity'], ['left-out-parts', 'LeftOutParts.unity'], ['left-out-parts', 'DamagedProfile.unity'], ['instance-targets', 'InstanceTargets.unity'],
+    for (const [name, scene] of [['model-meshes', 'ModelMeshes.unity'], ['model-meshes', 'ShownLevels.unity'], ['builtin-plane', 'BuiltinPlane.unity'], ['left-out-parts', 'LeftOutParts.unity'], ['left-out-parts', 'DamagedProfile.unity'], ['instance-targets', 'InstanceTargets.unity'],
         ['instance-lights', 'InstanceLights.unity']]) {
         const dir = fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url));
         const args = ['--pkg', dir, '--scene', scene, '--project', '<PROJ>', '--png'];

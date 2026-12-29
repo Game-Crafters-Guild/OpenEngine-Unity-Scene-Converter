@@ -35,6 +35,7 @@ const { parseUnityYaml } = require('./unityyaml');
 const skybox = require('./skybox');
 const unitypackage = require('./unitypackage');
 const { writeFile } = require('./write-file');
+const { xxHash64 } = require('./xxhash64');
 const { readUnityMesh, encodeGlb } = require('./unity-static-mesh');
 
 // ---------------------------------------------------------------- CLI ------
@@ -883,7 +884,7 @@ function emitColorGradeBandLines(bands) {
 // default pose; Lcl Translation accumulates down the chain, the pivot does not).
 const kFbxCmToMeters = 0.01;          // Synty FBX author in centimetres (ufbx unit_meters)
 const kFbxAuxNodeRe = /(_LOD\d+$|^UCX_|^UBX_|^USP_|^UCP_|_?collider$|_?collision$)/i;
-const fbxNodeCache = new Map();       // unityGuid -> mesh-node list (or null)
+const fbxNodeCache = new Map();       // folder of the asset -> scan (or null)
 
 function parseFbxBinary(buf) {
     if (buf.toString('latin1', 0, 20) !== 'Kaydara FBX Binary  ') return null; // ASCII/other
@@ -948,10 +949,16 @@ function parseFbxBinary(buf) {
     return { version, roots };
 }
 
-// Returns the mesh-bearing nodes of an FBX as [{ id, name, parent, offset, hasParts }]
-// where offset is the node's rest position in the model frame (engine metres),
-// or null when the FBX is ASCII / single-mesh / unreadable.
-function scanFbxMeshNodes(file) {
+// Returns { meshes: [{ id, name, meshName, parent, offset, hasParts }], canSplit }: the mesh-bearing nodes of an FBX,
+// where offset is the node's rest position in the model frame (engine metres) and meshName is the name that the
+// engine gives to the mesh: that of the geometry, or of the node. Null when the FBX is ASCII or unreadable.
+function scanFbxMeshNodes(entry) {
+    if (fbxNodeCache.has(entry.dir)) return fbxNodeCache.get(entry.dir);
+    const scan = readFbxMeshNodes(assetFile(entry));
+    fbxNodeCache.set(entry.dir, scan);
+    return scan;
+}
+function readFbxMeshNodes(file) {
     let fbx;
     const data = fs.readFileSync(file);
     try { fbx = parseFbxBinary(data); } catch { return null; }
@@ -975,18 +982,11 @@ function scanFbxMeshNodes(file) {
         return p ? [p.props[4], p.props[5], p.props[6]].map(x => typeof x === 'number' ? x : 0) : [0, 0, 0];
     };
     const models = new Map(); // id -> { id, name, lclT, pivot, parent, mesh }
-    const geometryIds = new Set();
-    let hasNamedGeometry = false;
+    const geometryNames = new Map();
     for (const o of objects.children) {
         const id = typeof o.props[0] === 'bigint' ? o.props[0].toString() : String(o.props[0]);
         if (o.name === 'Geometry') {
-            geometryIds.add(id);
-            // When the FBX names its geometry elements (e.g. "Mesh.011"), the
-            // engine names each submesh by the GEOMETRY name, not the owning
-            // node — so a meshName = node name would miss and fall back to
-            // submesh 0. Leave such models unsplit rather than emit sub-parts
-            // that all resolve to the wrong submesh.
-            if (String(o.props[1] || '').split('\x00')[0]) hasNamedGeometry = true;
+            geometryNames.set(id, String(o.props[1] || '').split('\x00')[0]);
             continue;
         }
         if (o.name !== 'Model') continue;
@@ -1004,10 +1004,8 @@ function scanFbxMeshNodes(file) {
         if (c.name !== 'C' || c.props[0] !== 'OO') continue;
         const child = c.props[1].toString(), parent = c.props[2].toString();
         if (models.has(child) && models.has(parent)) models.get(child).parent = parent;
-        if (geometryIds.has(child) && models.has(parent)) models.get(parent).mesh = true;
+        if (geometryNames.has(child) && models.has(parent)) Object.assign(models.get(parent), { mesh: true, meshName: geometryNames.get(child) });
     }
-    if (models.size <= 1 || hasNamedGeometry) return null;
-
     // Accumulate Lcl Translation down the parent chain; RotationPivot is a
     // per-node geometry offset that does not accumulate to children.
     const accCache = new Map();
@@ -1027,9 +1025,10 @@ function scanFbxMeshNodes(file) {
         if (!m.mesh) continue;
         const a = accLclT(m.id);
         m.offset = [(a[0] + m.pivot[0]) * cm, (a[1] + m.pivot[1]) * cm, (a[2] + m.pivot[2]) * cm];
-        out.push({ id: m.id, name: m.name, parent: m.parent, offset: m.offset, hasParts: !!m.hasParts });
+        out.push({ id: m.id, name: m.name, meshName: m.meshName || m.name, parent: m.parent, offset: m.offset, hasParts: !!m.hasParts });
     }
-    return out;
+    // A model with named geometry (e.g. "Mesh.011") stays whole: several nodes can have one name there.
+    return { meshes: out, canSplit: ![...geometryNames.values()].some(Boolean) };
 }
 
 // Build the node structure of a Unity YAML file (scene or prefab).
@@ -1074,21 +1073,17 @@ function buildFileStructure(ctx, unityGuid, stack) {
         // parent (telescope arm, cart door). Verified against the engine's own
         // spawn_model oracle: scope Arm_01 raw x=-0.1418 -> engine x=+0.1418.
         if (!root.nonStaticFbx) {
-            let scan = fbxNodeCache.get(unityGuid);
-            if (scan === undefined) {
-                scan = scanFbxMeshNodes(assetFile(pkgEntry));
-                fbxNodeCache.set(unityGuid, scan);
-            }
-            if (scan?.length) {
-                const rootScan = scan.find(n => n.name === stem)
-                    || scan.find(n => n.parent === null) || scan[0];
-                root.meshName = rootScan.name;
+            const { meshes, canSplit } = scanFbxMeshNodes(pkgEntry) ?? { meshes: [] };
+            if (meshes.length) {
+                const rootScan = meshes.find(n => n.name === stem)
+                    || meshes.find(n => n.parent === null) || meshes[0];
+                root.meshName = rootScan.meshName;
                 parts.push({ name: rootScan.name, nodeId: root.id, isBody: true });
-                for (const sn of scan) {
+                for (const sn of canSplit ? meshes : []) {
                     if (sn === rootScan || kFbxAuxNodeRe.test(sn.name)) continue;
                     const child = makeNode(sn.name);
                     child.meshRef = { guid: unityGuid, fileID: null };
-                    child.meshName = sn.name;
+                    child.meshName = sn.meshName;
                     child.nonStaticFbx = false;
                     child.pos = [
                         -(sn.offset[0] - rootScan.offset[0]),
@@ -1370,17 +1365,24 @@ const MODEL_ROOT_IDS = { 1: '919132149155446097', 4: '-8679921383154817045', 23:
 // `100002: Lid`, or since 2019 `1: 100002` with `second: Lid` in the next line.
 const MODEL_ID_RE = /^ +(\d+): (?:(-?\d+)\r?\n +second: )?(.*)$/gm;
 
-// The ids that a model gives to its objects. A model with ids of the older kind lists them in its import settings, with
-// the name of each object; the class is in the id. Of the newer kind, only the ids at the root are known.
-function indexModelIds(st, entry, parts) {
+// The ids that an older model lists in its import settings: [{ id, type, name }]. The class is in an id of that kind.
+// `hasNewerIds` is set for a model of the newer kind, whose ids are hashes.
+function readModelIds(entry) {
     const settingsFile = path.join(entry.dir, 'asset.meta');
     const settings = fs.existsSync(settingsFile) ? fs.readFileSync(settingsFile, 'utf8') : '';
+    const ids = Array.from(settings.matchAll(MODEL_ID_RE), ([, first, second, name]) =>
+        ({ id: second ?? first, type: second ? first : first.slice(0, -5), name: name.trim() }));
+    return { ids, hasNewerIds: /^ +fileIdsGeneration: 2\r?$/m.test(settings) };
+}
+
+// The nodes of the ids that a model gives to its objects. Of the newer kind, only the ids at the root are known.
+function indexModelIds(st, entry, parts) {
+    const { ids, hasNewerIds } = readModelIds(entry);
     const index = (id, type, nodeId) => { st.anchorToNode.set(id, nodeId); st.anchorTypes.set(id, type); };
     for (const [type, id] of Object.entries(MODEL_ROOT_IDS)) index(id, type, st.rootIds[0]);
-    st.isRootListed = /^ +fileIdsGeneration: 2\r?$/m.test(settings);
-    for (const [, first, second, value] of settings.matchAll(MODEL_ID_RE)) {
-        const id = second ?? first, type = second ? first : first.slice(0, -5);
-        const name = value.trim(), isRenderer = ['23', '33', '137'].includes(type);
+    st.isRootListed = hasNewerIds;
+    for (const { id, type, name } of ids) {
+        const isRenderer = ['23', '33', '137'].includes(type);
         if (name === '//RootNode') {
             st.isRootListed = true;
             if (isRenderer || ['1', '4'].includes(type)) index(id, type, st.rootIds[0]);
@@ -1516,12 +1518,14 @@ function instanceName(ctx, doc) {
 
 // Takes the objects and components that the instance removes out of its clone. A component without a node, such as a
 // collider, was never converted.
-function applyRemovals(st, sub, map, mod, instanceId, leaveOverrideOut) {
+function applyRemovals(st, sub, map, groupClones, mod, instanceId, leaveOverrideOut) {
     const idsOf = value => listOf(value).map(ref => ref?.fileID ?? '0').filter(id => id !== '0');
     const objects = idsOf(mod.m_RemovedGameObjects);
     for (const id of [...objects, ...idsOf(mod.m_RemovedComponents)]) {
         const { nodeId, type, removed } = targetOf(sub, id);
         if (isFileId(id)) st.removedIds.add(nestedId(id, instanceId));
+        const group = groupClones.get(sub.anchorToLodGroup.get(id));
+        if (group) group.enabled = false;
         const node = st.nodes.get(map.get(nodeId));
         if (!node && !removed && objects.includes(id)) leaveOverrideOut(`Unresolved removed object ${id}, so it is still there`);
         if (!node) continue;
@@ -1760,7 +1764,7 @@ function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
         }
         for (const m of mods) applyModification(node, m.propertyPath, m.value, type);
     }
-    applyRemovals(st, sub, map, mod, doc.anchor, leaveOverrideOut);
+    applyRemovals(st, sub, map, groupState.clones, mod, doc.anchor, leaveOverrideOut);
 
     // Register for stripped-doc alias resolution (pass 4 of the container).
     if (!st.instanceClones) st.instanceClones = new Map();
@@ -1872,7 +1876,7 @@ const sanitizeName = (s) => s.replace(/["\\]/g, "'").replace(/[\r\n]/g, ' ');
 // " (N)" to disambiguate duplicate GameObjects in a parent; the FBX node has no
 // such suffix, so strip a single trailing " (N)" for the meshName selector only
 // (Name.value keeps the full instance name for the hierarchy).
-const meshMatchName = (s) => sanitizeName((s || '').replace(/ \(\d+\)$/, ''));
+const withoutNumber = (s) => (s || '').replace(/ \(\d+\)$/, '');
 
 // Ambient floor (opt-in AmbientLight component): the ADDITIVE analogue of the sky's
 // multiplicative AmbientTint. Unity's flat/gradient ambient is display-referred fill light;
@@ -2041,7 +2045,21 @@ function emitScene(ctx, st, sceneName) {
     st.rootIds.forEach(reportProblems);
     for (const node of st.nodes.values()) for (const reason of lodSource.unsupportedBindings(node))
         noteDropped('renderer.embeddedSource', `${node.name}: ${reason}; renderer omitted`, ctx.verbose);
-    const isMeshNode = (n) => !lodSource.unsupportedBindings(n).length && ((n.meshRef?.guid && !n.skinned && !n.nonStaticFbx) || n.meshPrimitive);
+    const hasMesh = (n) => !lodSource.unsupportedBindings(n).length && ((n.meshRef?.guid && !n.skinned && !n.nonStaticFbx) || n.meshPrimitive);
+    // The asset of an object's mesh and the name of the mesh in it. Null when one is missing, and the report names the object.
+    const meshOf = (n) => {
+        const { guid, fileID } = n.meshRef, where = objectPath(st, n.id);
+        const ref = meshAssetOrLeaveOut(ctx, n.meshRef, where);
+        const name = ref && (ref.meshName ?? convertOrLeaveOut(ctx, `${guid}/${fileID}/${n.meshName}`, 'mesh.leftOut', where, () => modelMeshName(ctx, n.meshRef, n.meshName)));
+        return ref && name !== null ? { ref, name } : null;
+    };
+    const isOn = (n) => n.active && (!n.father || isOn(st.nodes.get(n.father)));
+    // Without a project folder no model is copied, so a model of the package is enough.
+    const isShown = (n) => n.rendererEnabled && isOn(n)
+        && !!(n.meshPrimitive || meshOf(n) || (!ctx.modelSeedDir && ctx.pkg.has(n.meshRef.guid)));
+    const laterLevels = lodSource.meshesOfLaterLevels(st, hasMesh, isShown);
+    if (laterLevels.size) noteDropped('lodGroup.laterLevels', `${laterLevels.size} mesh object(s) of later levels left out: a mesh of the engine has its own levels`, ctx.verbose);
+    const isMeshNode = (n) => hasMesh(n) && !laterLevels.has(n);
     const keep = (nid) => {
         if (keepCache.has(nid)) return keepCache.get(nid);
         const n = st.nodes.get(nid);
@@ -2127,8 +2145,9 @@ function emitScene(ctx, st, sceneName) {
             parentAttr = '';
         }
         // The size of a plane goes into the scale of its object, or into an entity of its own when objects are below it.
-        const isPlaneApart = n.meshPrimitive === 'Plane' && n.children.some(keep);
-        if (n.meshPrimitive === 'Plane' && !isPlaneApart) scale = [scale[0] * PLANE_SIZE, scale[1], scale[2] * PLANE_SIZE];
+        const primitive = isMeshNode(n) ? n.meshPrimitive : null;
+        const isPlaneApart = primitive === 'Plane' && n.children.some(keep);
+        if (primitive === 'Plane' && !isPlaneApart) scale = [scale[0] * PLANE_SIZE, scale[1], scale[2] * PLANE_SIZE];
         out.push(`[entity id="${eid}"${parentAttr}]`);
         out.push(`Name.value = "${sanitizeName(n.name || 'Unnamed')}"`);
         out.push(`Transform.position = ${fmt3(pos)}`);
@@ -2139,24 +2158,21 @@ function emitScene(ctx, st, sceneName) {
         let wasMesh = false;
         let meshRef = null, meshBase = null; // set when a multi-material node needs sibling parts
         const emitPrimitive = () => {
-            out.push(`MeshRenderer.meshPrimitive = ${n.meshPrimitive}`);
+            out.push(`MeshRenderer.meshPrimitive = ${primitive}`);
             emitMaterialRef(n, 0);
             emitMeshCommon(n);
         };
-        if (n.meshPrimitive) {
+        if (primitive) {
             if (!isPlaneApart) emitPrimitive();
             wasMesh = !isPlaneApart;
         } else if (isMeshNode(n)) {
             emitted.uniqueFbx.add(n.meshRef?.guid);
-            const ref = meshAssetOrLeaveOut(ctx, n.meshRef, objectPath(st, nid));
-            if (ref) {
+            const mesh = meshOf(n);
+            if (mesh) {
+                const { ref, name: mn } = mesh;
                 out.push(`MeshRenderer.meshAsset = [path="${ref.path}" guid="${ref.guid}"]`);
-                // Bind the specific submesh by source-node name. Unity references
-                // meshes by fileID (which we cannot map to a submesh index), so
-                // multi-submesh models would otherwise all render submesh 0. The
-                // name of the source node equals the engine's Mesh.Name; single-mesh
-                // models ignore it, so it is safe to always emit.
-                const mn = ref.meshName || meshMatchName(n.meshName);
+                // The engine takes the first mesh of the model when the name misses.
+                // A model with one mesh ignores it, so it is safe to always emit.
                 const partCount = ref.partCount ?? n.matCount;
                 if (ref.meshName && Array.from({ length: partCount }, (_, i) => materialGuidAt(n, i)).some(g => !g))
                     noteDropped('mesh.defaultMaterials', `${n.meshRef.guid}/${n.meshRef.fileID}: inherited renderer defaults unavailable; unassigned slots retain GLB placeholders`, ctx.verbose);
@@ -2787,6 +2803,34 @@ function meshAssetOrLeaveOut(ctx, source, where) {
         if (!ref && ctx.modelSeedDir) throw new Error(`${entry.assetPath}: the path of the model is not valid`);
         return ref;
     });
+}
+
+// The import of the engine puts the levels "<name>_LOD<n>" of a mesh into one mesh "<name>". Where it leaves them apart,
+// it finds level 0 by this name too.
+function withoutLevel(meshes, meshName) {
+    const [, name, level] = /^(.+)_lod(\d+)$/i.exec(meshName) ?? [];
+    if (!name) return meshName;
+    const has = (other) => meshes.some(mesh => mesh.meshName.toLowerCase() === other.toLowerCase());
+    return (Number(level) === 0 ? !has(name) : has(name) || has(`${name}_LOD0`)) ? name : meshName;
+}
+
+// The name that the engine gives to the mesh of a reference. An older model lists the ids of its meshes in its import
+// settings; the id of a newer one is a hash of the name of its node. The name of the object decides only when the id
+// names no mesh of the model.
+function modelMeshName(ctx, source, objectName) {
+    const entry = ctx.pkg.get(source.guid);
+    const scan = entry && /\.fbx$/i.test(entry.assetPath) ? scanFbxMeshNodes(entry) : null;
+    if (!source.fileID) return sanitizeName(withoutLevel(scan?.meshes ?? [], objectName)); // the converter took the name from the model
+    if (!scan?.meshes.length) return sanitizeName(withoutLevel([], withoutNumber(objectName)));
+    if (!scan.nodeNames) {
+        scan.nodeNames = new Map(scan.meshes.map(mesh => [xxHash64(`Type:Mesh->${mesh.name}0`), mesh.name]));
+        for (const { id, type, name } of readModelIds(entry).ids) if (type === '43') scan.nodeNames.set(id, name);
+    }
+    const { meshes } = scan, nodeName = scan.nodeNames.get(source.fileID), objectMesh = withoutNumber(objectName);
+    let found = meshes.filter(mesh => mesh.name === nodeName);
+    if (!found.length) found = meshes.length > 1 ? meshes.filter(mesh => mesh.name === objectMesh) : meshes;
+    if (found.length === 1) return sanitizeName(withoutLevel(meshes, found[0].meshName));
+    throw new Error(`${entry.assetPath}: ${found.length ? `${found.length} meshes have the name ${found[0].name}` : `the model has no mesh with the id ${source.fileID}`}`);
 }
 
 function fbxStem(ctx, unityGuid) {

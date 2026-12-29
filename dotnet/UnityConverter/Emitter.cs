@@ -143,8 +143,8 @@ internal static class Emitter
     public static string SanitizeName(string s) =>
         kSanitizeNewlinesRe.Replace(kSanitizeQuotesRe.Replace(s, "'"), " ");
 
-    public static string MeshMatchName(string? s) =>
-        SanitizeName(kMeshNameSuffixRe.Replace(s ?? "", "", 1));
+    // The name of an object without the number that tells it from others, as in "Door (1)".
+    public static string WithoutNumber(string? s) => kMeshNameSuffixRe.Replace(s ?? "", "", 1);
 
     // --------------------------------------------------------- ambient -----
     public static double[] LinearizeAmbientColor(double[] c)
@@ -337,7 +337,24 @@ internal static class Emitter
         foreach (string r in st.RootIds) ReportProblems(r);
         foreach (SceneNode node in st.Nodes()) foreach (string reason in LodSource.UnsupportedBindings(node))
             G.NoteDropped("renderer.embeddedSource", $"{node.Name}: {reason}; renderer omitted", ctx.Verbose);
-        bool IsMeshNode(SceneNode n) => LodSource.UnsupportedBindings(n).Count == 0 && ((n.MeshRef != null && !n.Skinned && !n.NonStaticFbx) || n.MeshPrimitive != null);
+        bool HasMesh(SceneNode n) => LodSource.UnsupportedBindings(n).Count == 0 && ((n.MeshRef != null && !n.Skinned && !n.NonStaticFbx) || n.MeshPrimitive != null);
+        // The asset of an object's mesh and the name of the mesh in it. Null when one is missing, and the report names the object.
+        (AssetRef Ref, string Name)? MeshOf(SceneNode n)
+        {
+            UnityObjectReference source = n.MeshRef!;
+            string where = st.ObjectPath(n.Id);
+            AssetRef? asset = Resolvers.MeshAssetOrLeaveOut(ctx, source, where);
+            string? name = asset == null ? null : asset.MeshName ?? LeftOutParts.ConvertOrLeaveOut(ctx,
+                $"{source.Guid}/{source.FileId}/{n.MeshName}", "mesh.leftOut", where, () => Resolvers.ModelMeshName(ctx, source, n.MeshName ?? ""));
+            return name == null ? null : (asset!, name);
+        }
+        bool IsOn(SceneNode n) => n.Active && (n.Father == null || IsOn(st.Get(n.Father)));
+        // Without a project folder no model is copied, so a model of the package is enough.
+        bool IsShown(SceneNode n) => n.RendererEnabled && IsOn(n)
+            && (n.MeshPrimitive != null || MeshOf(n) != null || (ctx.ModelSeedDir == null && ctx.PkgGet(n.MeshRef!.Guid) != null));
+        HashSet<SceneNode> laterLevels = LodSource.MeshesOfLaterLevels(st, HasMesh, IsShown);
+        if (laterLevels.Count > 0) G.NoteDropped("lodGroup.laterLevels", $"{laterLevels.Count} mesh object(s) of later levels left out: a mesh of the engine has its own levels", ctx.Verbose);
+        bool IsMeshNode(SceneNode n) => HasMesh(n) && !laterLevels.Contains(n);
 
         void CountSubtreeSkips(string nid)
         {
@@ -451,8 +468,9 @@ internal static class Emitter
                 parentAttr = "";
             }
             // The size of a plane goes into the scale of its object, or into an entity of its own when objects are below it.
-            bool isPlaneApart = n.MeshPrimitive == "Plane" && n.Children.Any(Keep);
-            if (n.MeshPrimitive == "Plane" && !isPlaneApart) scale = [scale[0] * kPlaneSize, scale[1], scale[2] * kPlaneSize];
+            string? primitive = IsMeshNode(n) ? n.MeshPrimitive : null;
+            bool isPlaneApart = primitive == "Plane" && n.Children.Any(Keep);
+            if (primitive == "Plane" && !isPlaneApart) scale = [scale[0] * kPlaneSize, scale[1], scale[2] * kPlaneSize];
             output.Add($"[entity id=\"{eid}\"{parentAttr}]");
             output.Add($"Name.value = \"{SanitizeName(n.Name.Length > 0 ? n.Name : "Unnamed")}\"");
             output.Add($"Transform.position = {Fmt3(pos)}");
@@ -465,13 +483,13 @@ internal static class Emitter
             string? meshBase = null;
             void EmitPrimitive()
             {
-                output.Add($"MeshRenderer.meshPrimitive = {n.MeshPrimitive}");
+                output.Add($"MeshRenderer.meshPrimitive = {primitive}");
                 // JS discards emitMaterialRef's hidden flag on the primitive
                 // branch (emitMeshCommon(n) with hidden undefined).
                 EmitMaterialRef(n, 0);
                 EmitMeshCommon(n, false);
             }
-            if (n.MeshPrimitive != null)
+            if (primitive != null)
             {
                 if (!isPlaneApart) EmitPrimitive();
                 wasMesh = !isPlaneApart;
@@ -479,11 +497,9 @@ internal static class Emitter
             else if (IsMeshNode(n))
             {
                 emitted.UniqueFbx.Add(n.MeshRef!.Guid);
-                AssetRef? refAsset = Resolvers.MeshAssetOrLeaveOut(ctx, n.MeshRef, st.ObjectPath(nid));
-                if (refAsset != null)
+                if (MeshOf(n) is (AssetRef refAsset, string mn))
                 {
                     output.Add($"MeshRenderer.meshAsset = [path=\"{refAsset.Path}\" guid=\"{refAsset.Guid}\"]");
-                    string mn = refAsset.MeshName ?? MeshMatchName(n.MeshName);
                     double partCount = refAsset.PartCount ?? n.MatCount;
                     if (refAsset.MeshName != null && Enumerable.Range(0, (int)partCount).Any(i => string.IsNullOrEmpty(n.GetMatGuid(i))))
                         G.NoteDropped("mesh.defaultMaterials", $"{n.MeshRef.Guid}/{n.MeshRef.FileId}: inherited renderer defaults unavailable; unassigned slots retain GLB placeholders", ctx.Verbose);

@@ -67,7 +67,7 @@ internal static class G
     public static readonly Dictionary<string, int> ItemCounters = [];
 
     // unityGuid -> mesh-node list (or null when unscannable).
-    public static readonly Dictionary<string, List<FbxScanner.MeshNode>?> FbxNodeCache = [];
+    public static readonly Dictionary<string, FbxScanner.Scan?> FbxNodeCache = []; // folder of the asset -> scan
     public static readonly Dictionary<string, AssetRef?> MeshRefCache = [];
     public static readonly Dictionary<string, AssetRef?> TexRefCache = [];
     public static readonly Dictionary<string, JsonObj> ShippedHashesCache = [];

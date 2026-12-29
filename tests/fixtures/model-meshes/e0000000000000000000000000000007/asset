@@ -1,0 +1,407 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &1000
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 100, guid: e0000000000000000000000000000008, type: 3}
+      propertyPath: m_Name
+      value: Bush as it is
+      objectReference: {fileID: 0}
+    - target: {fileID: 200, guid: e0000000000000000000000000000008, type: 3}
+      propertyPath: m_Name
+      value: Near as it is
+      objectReference: {fileID: 0}
+    - target: {fileID: 300, guid: e0000000000000000000000000000008, type: 3}
+      propertyPath: m_Name
+      value: Far as it is
+      objectReference: {fileID: 0}
+    - target: {fileID: 200, guid: e0000000000000000000000000000008, type: 3}
+      propertyPath: [m_Name, m_IsActive]
+      value: 0
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: e0000000000000000000000000000008, type: 3}
+--- !u!1001 &1100
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 100, guid: e0000000000000000000000000000008, type: 3}
+      propertyPath: m_Name
+      value: Bush switched off
+      objectReference: {fileID: 0}
+    - target: {fileID: 200, guid: e0000000000000000000000000000008, type: 3}
+      propertyPath: m_Name
+      value: Near switched off
+      objectReference: {fileID: 0}
+    - target: {fileID: 300, guid: e0000000000000000000000000000008, type: 3}
+      propertyPath: m_Name
+      value: Far switched off
+      objectReference: {fileID: 0}
+    - target: {fileID: 200, guid: e0000000000000000000000000000008, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: e0000000000000000000000000000008, type: 3}
+--- !u!1001 &1200
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 100, guid: e0000000000000000000000000000008, type: 3}
+      propertyPath: m_Name
+      value: Bush disabled
+      objectReference: {fileID: 0}
+    - target: {fileID: 200, guid: e0000000000000000000000000000008, type: 3}
+      propertyPath: m_Name
+      value: Near disabled
+      objectReference: {fileID: 0}
+    - target: {fileID: 300, guid: e0000000000000000000000000000008, type: 3}
+      propertyPath: m_Name
+      value: Far disabled
+      objectReference: {fileID: 0}
+    - target: {fileID: 203, guid: e0000000000000000000000000000008, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: e0000000000000000000000000000008, type: 3}
+--- !u!1001 &1300
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 100, guid: e0000000000000000000000000000008, type: 3}
+      propertyPath: m_Name
+      value: Bush removed
+      objectReference: {fileID: 0}
+    - target: {fileID: 200, guid: e0000000000000000000000000000008, type: 3}
+      propertyPath: m_Name
+      value: Near removed
+      objectReference: {fileID: 0}
+    - target: {fileID: 300, guid: e0000000000000000000000000000008, type: 3}
+      propertyPath: m_Name
+      value: Far removed
+      objectReference: {fileID: 0}
+    m_RemovedGameObjects:
+    - {fileID: 200, guid: e0000000000000000000000000000008, type: 3}
+  m_SourcePrefab: {fileID: 100100000, guid: e0000000000000000000000000000008, type: 3}
+--- !u!1001 &1400
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 100, guid: e0000000000000000000000000000008, type: 3}
+      propertyPath: m_Name
+      value: Bush without group
+      objectReference: {fileID: 0}
+    - target: {fileID: 200, guid: e0000000000000000000000000000008, type: 3}
+      propertyPath: m_Name
+      value: Near without group
+      objectReference: {fileID: 0}
+    - target: {fileID: 300, guid: e0000000000000000000000000000008, type: 3}
+      propertyPath: m_Name
+      value: Far without group
+      objectReference: {fileID: 0}
+    m_RemovedComponents:
+    - {fileID: 600, guid: e0000000000000000000000000000008, type: 3}
+  m_SourcePrefab: {fileID: 100100000, guid: e0000000000000000000000000000008, type: 3}
+--- !u!1001 &1500
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 100, guid: e0000000000000000000000000000008, type: 3}
+      propertyPath: m_Name
+      value: Bush with nothing on
+      objectReference: {fileID: 0}
+    - target: {fileID: 200, guid: e0000000000000000000000000000008, type: 3}
+      propertyPath: m_Name
+      value: Near with nothing on
+      objectReference: {fileID: 0}
+    - target: {fileID: 300, guid: e0000000000000000000000000000008, type: 3}
+      propertyPath: m_Name
+      value: Far with nothing on
+      objectReference: {fileID: 0}
+    - target: {fileID: 203, guid: e0000000000000000000000000000008, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 303, guid: e0000000000000000000000000000008, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: e0000000000000000000000000000008, type: 3}
+--- !u!1 &2000
+GameObject:
+  m_Name: Lost model
+  m_IsActive: 1
+--- !u!4 &2001
+Transform:
+  m_GameObject: {fileID: 2000}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 0}
+--- !u!1 &2100
+GameObject:
+  m_Name: Near lost
+  m_IsActive: 1
+--- !u!4 &2101
+Transform:
+  m_GameObject: {fileID: 2100}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 2001}
+--- !u!33 &2102
+MeshFilter:
+  m_GameObject: {fileID: 2100}
+  m_Mesh: {fileID: 4300000, guid: e00000000000000000000000000000ff, type: 3}
+--- !u!23 &2103
+MeshRenderer:
+  m_GameObject: {fileID: 2100}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_Materials:
+  - {fileID: 0}
+--- !u!1 &2200
+GameObject:
+  m_Name: Far lost
+  m_IsActive: 1
+--- !u!4 &2201
+Transform:
+  m_GameObject: {fileID: 2200}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 2001}
+--- !u!33 &2202
+MeshFilter:
+  m_GameObject: {fileID: 2200}
+  m_Mesh: {fileID: 2131994150004315498, guid: e0000000000000000000000000000005, type: 3}
+--- !u!23 &2203
+MeshRenderer:
+  m_GameObject: {fileID: 2200}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_Materials:
+  - {fileID: 0}
+--- !u!205 &2300
+LODGroup:
+  m_GameObject: {fileID: 2000}
+  m_LocalReferencePoint: {x: 0, y: 0, z: 0}
+  m_Size: 2
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.5
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 2103}
+  - screenRelativeHeight: 0.5
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 2203}
+  m_Enabled: 1
+--- !u!1 &3000
+GameObject:
+  m_Name: Two groups
+  m_IsActive: 1
+--- !u!4 &3001
+Transform:
+  m_GameObject: {fileID: 3000}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 0}
+--- !u!1 &3100
+GameObject:
+  m_Name: Shared
+  m_IsActive: 1
+--- !u!4 &3101
+Transform:
+  m_GameObject: {fileID: 3100}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 3001}
+--- !u!33 &3102
+MeshFilter:
+  m_GameObject: {fileID: 3100}
+  m_Mesh: {fileID: -8123514999978671759, guid: e0000000000000000000000000000005, type: 3}
+--- !u!23 &3103
+MeshRenderer:
+  m_GameObject: {fileID: 3100}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_Materials:
+  - {fileID: 0}
+--- !u!1 &3200
+GameObject:
+  m_Name: Other
+  m_IsActive: 1
+--- !u!4 &3201
+Transform:
+  m_GameObject: {fileID: 3200}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 3001}
+--- !u!33 &3202
+MeshFilter:
+  m_GameObject: {fileID: 3200}
+  m_Mesh: {fileID: 2131994150004315498, guid: e0000000000000000000000000000005, type: 3}
+--- !u!23 &3203
+MeshRenderer:
+  m_GameObject: {fileID: 3200}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_Materials:
+  - {fileID: 0}
+--- !u!1 &3300
+GameObject:
+  m_Name: Second
+  m_IsActive: 1
+--- !u!4 &3301
+Transform:
+  m_GameObject: {fileID: 3300}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 3001}
+--- !u!205 &3400
+LODGroup:
+  m_GameObject: {fileID: 3000}
+  m_LocalReferencePoint: {x: 0, y: 0, z: 0}
+  m_Size: 2
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.5
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 3103}
+  m_Enabled: 1
+--- !u!205 &3500
+LODGroup:
+  m_GameObject: {fileID: 3300}
+  m_LocalReferencePoint: {x: 0, y: 0, z: 0}
+  m_Size: 2
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.5
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 3203}
+  - screenRelativeHeight: 0.5
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 3103}
+  m_Enabled: 1
+--- !u!1 &4000
+GameObject:
+  m_Name: Shapes
+  m_IsActive: 1
+--- !u!4 &4001
+Transform:
+  m_GameObject: {fileID: 4000}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 0}
+--- !u!1 &4100
+GameObject:
+  m_Name: Near shape
+  m_IsActive: 1
+--- !u!4 &4101
+Transform:
+  m_GameObject: {fileID: 4100}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 4001}
+--- !u!33 &4102
+MeshFilter:
+  m_GameObject: {fileID: 4100}
+  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!23 &4103
+MeshRenderer:
+  m_GameObject: {fileID: 4100}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_Materials:
+  - {fileID: 0}
+--- !u!1 &4200
+GameObject:
+  m_Name: Far shape
+  m_IsActive: 1
+--- !u!4 &4201
+Transform:
+  m_GameObject: {fileID: 4200}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 4001}
+--- !u!33 &4202
+MeshFilter:
+  m_GameObject: {fileID: 4200}
+  m_Mesh: {fileID: 10209, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!23 &4203
+MeshRenderer:
+  m_GameObject: {fileID: 4200}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_Materials:
+  - {fileID: 0}
+--- !u!1 &4300
+GameObject:
+  m_Name: Nest
+  m_IsActive: 1
+--- !u!4 &4301
+Transform:
+  m_GameObject: {fileID: 4300}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 4201}
+--- !u!33 &4302
+MeshFilter:
+  m_GameObject: {fileID: 4300}
+  m_Mesh: {fileID: 10207, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!23 &4303
+MeshRenderer:
+  m_GameObject: {fileID: 4300}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_Materials:
+  - {fileID: 0}
+--- !u!205 &4400
+LODGroup:
+  m_GameObject: {fileID: 4000}
+  m_LocalReferencePoint: {x: 0, y: 0, z: 0}
+  m_Size: 2
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.5
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 4103}
+  - screenRelativeHeight: 0.5
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 4203}
+  m_Enabled: 1
