@@ -41,6 +41,15 @@ public class ModelMeshTests
     }
 
     [Fact]
+    public void TheLevelsOfAnObjectChangeAtAboutTheHeightsOfTheSource()
+    {
+        var scene = new ConvertedPackage("model-meshes", "ModelMeshes.unity");
+        // The engine changes them at 0.5 and 0.2 of the picture, the source at 0.125 and 0.05: two steps of log2 later, less 0.5 for the sphere.
+        Assert.Contains("LODGroup.bias = 1.5\n", scene.Entities["Trunk near"]);
+        foreach (string name in new[] { "Trunk of all", "Leaves near", "Alone" }) Assert.DoesNotContain("LODGroup", scene.Entities[name]);
+    }
+
+    [Fact]
     public void AGroupWhoseFirstLevelIsNotShownGivesTheFirstLevelThatIs()
     {
         var scene = new ConvertedPackage("model-meshes", "ShownLevels.unity");
@@ -49,6 +58,13 @@ public class ModelMeshTests
 
         Assert.Equal(["Near as it is"], ShownOf("as it is"));
         foreach (string name in new[] { "switched off", "disabled", "removed", "lost" }) Assert.Equal([$"Far {name}"], ShownOf(name));
+        Assert.Equal(["Near with gaps"], ShownOf("with gaps"));
+        Assert.Contains("LODGroup.bias = 0.5\n", scene.Entities["Near with gaps"]);
+        foreach (string name in new[] { "In both levels", "With it" })
+        {
+            Assert.True(IsShown(name));
+            Assert.DoesNotContain("LODGroup", scene.Entities[name]);
+        }
         Assert.Equal(["Near without group", "Far without group"], ShownOf("without group"));
         Assert.Contains("Near with nothing on", scene.Entities.Keys);
         Assert.Contains("Far with nothing on", scene.Entities.Keys);
@@ -57,7 +73,7 @@ public class ModelMeshTests
         // The far shape stays only as the parent of the object below it.
         Assert.Equal(["Near shape", "Nest"], new[] { "Near shape", "Far shape", "Far shape [plane]", "Nest" }.Where(IsShown));
         Assert.Contains("scale = (1, 1, 1)", scene.Entities["Far shape"]);
-        Assert.Contains("lodGroup.laterLevels: 2 mesh object(s) of later levels left out: a mesh of the engine has its own levels", scene.Report);
+        Assert.Contains("lodGroup.laterLevels: 3 mesh object(s) of later levels left out: a mesh of the engine has its own levels", scene.Report);
     }
 
     [Theory]

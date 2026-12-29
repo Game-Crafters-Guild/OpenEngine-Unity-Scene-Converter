@@ -20,8 +20,8 @@ PrefabInstance:
       value: Tree
       objectReference: {fileID: 0}
     - target: {fileID: 600, guid: e0000000000000000000000000000006, type: 3}
-      propertyPath: m_LODs.Array.data[0].screenRelativeHeight
-      value: 0.7
+      propertyPath: m_LODs.Array.data[1].screenRelativeHeight
+      value: 0.125
       objectReference: {fileID: 0}
   m_SourcePrefab: {fileID: 100100000, guid: e0000000000000000000000000000006, type: 3}
 --- !u!1001 &3000

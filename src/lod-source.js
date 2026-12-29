@@ -65,6 +65,11 @@ function readGroups(st, docs, leaveOut) {
     }
 }
 
+// True for an entry that shows no mesh: it is empty, or its renderer is of another kind (trail, line, particle system,
+// sprite, billboard, effect graph).
+const isWithoutMesh = (st, ref) =>
+    String(ref?.fileID) === '0' || (!!ref && !ref.guid && ['96', '120', '199', '212', '227', '73398921'].includes(st.documents.get(ref.fileID)?.classId));
+
 function readGroup(st, doc, ownerNodeId) {
     const d = doc.data;
     if (!ownerNodeId) throw new Error(`Unresolved LODGroup owner ${st.sourceGuid}/${doc.anchor}`);
@@ -84,7 +89,7 @@ function readGroup(st, doc, ownerNodeId) {
             return {
                 screenRelativeHeight: numeric(level.screenRelativeHeight, 'screenRelativeHeight', 0, 1),
                 fadeTransitionWidth: numeric(level.fadeTransitionWidth, 'fadeTransitionWidth', 0, 1),
-                renderers: level.renderers.map(member => {
+                renderers: level.renderers.filter(member => !isWithoutMesh(st, member?.renderer)).map(member => {
                     const ref = member?.renderer;
                     const nodeId = ref && !ref.guid && st.anchorToNode.get(ref.fileID);
                     if (!nodeId || !['23', '137'].includes(st.anchorTypes.get(ref.fileID)))
@@ -152,23 +157,43 @@ function cloneGroups(st, sub, map, instanceId, modifications) {
 // first level that shows a mesh, and this gives the mesh objects of the levels after it. An object that another group
 // shows is not one of them. A group that is off shows all levels, and so does one whose members a prefab instance
 // changes, because these are not known. `unlikeFirst` has a mesh object of the first level for each group with a later
-// level of the same model that has another material.
+// level of the same model that has another material. `biases` has the level bias of the mesh objects of the first level
+// whose model has a mesh in a later one that the first level does not show.
 const kMembersRe = /^(m_Enabled$|m_LODs\.Array\.(size$|data\[\d+\]\.renderers))/;
 function meshesOfLaterLevels(st, isMeshNode, isShown) {
-    const shown = new Set(), later = new Set(), unlikeFirst = new Set();
+    const shown = new Set(), later = new Set(), unlikeFirst = new Set(), biases = new Map();
     for (const group of st.lodGroups) {
         if (!group.enabled || group.unsupportedOverrides.some(change => kMembersRe.test(change.propertyPath))) continue;
-        const levels = group.levels.map(level => level.renderers.map(member => st.nodes.get(member.nodeId)).filter(isMeshNode));
-        const first = levels.findIndex(nodes => nodes.some(isShown));
+        const levels = group.levels.map((level, index) => ({ height: heightOf(group, index), nodes: level.renderers.map(member => st.nodes.get(member.nodeId)).filter(isMeshNode) }))
+            .filter(level => level.nodes.length);
+        const first = levels.findIndex(level => level.nodes.some(isShown));
         if (first < 0) continue;
-        for (const node of levels[first]) shown.add(node);
-        for (const node of levels.slice(first + 1).flat()) {
-            later.add(node);
-            const near = levels[first].filter(other => isShown(other) && other.meshRef && other.meshRef.guid === node.meshRef?.guid);
-            if (near.length && hasOtherMaterial(guidsOf(node), near)) unlikeFirst.add(near[0]);
+        for (const node of levels[first].nodes) shown.add(node);
+        for (let index = first + 1; index < levels.length; ++index) {
+            const bias = levelBias(levels.slice(0, index).map(level => level.height), first);
+            for (const node of levels[index].nodes) {
+                later.add(node);
+                const near = levels[first].nodes.filter(other => isShown(other) && other.meshRef && other.meshRef.guid === node.meshRef?.guid);
+                if (near.length && hasOtherMaterial(guidsOf(node), near)) unlikeFirst.add(near[0]);
+                if (!near.some(other => other.meshRef.fileID === node.meshRef.fileID)) for (const other of near) biases.set(other, bias);
+            }
         }
     }
-    return { later: new Set([...later].filter(node => !shown.has(node))), unlikeFirst };
+    return { later: new Set([...later].filter(node => !shown.has(node))), unlikeFirst, biases };
+}
+// The height of the object, as a share of the picture, at which the source goes from this level to the next one.
+function heightOf(group, index) {
+    const change = group.unsupportedOverrides.findLast(({ propertyPath }) => propertyPath === `m_LODs.Array.data[${index}].screenRelativeHeight`);
+    return change ? parseFloat(change.value) : group.levels[index].screenRelativeHeight;
+}
+// The same heights in the engine, for the levels that come with a model. The engine measures the sphere around the mesh,
+// and the source the longest side of the group. The sphere is wider by the root of 2 for a box with two long sides: a
+// pole has a factor of 1 and a cube one of 1.73.
+const kEngineHeights = [0.5, 0.2, 0.08].map(height => height * Math.SQRT1_2);
+// The steps of log2 that an object keeps its levels longer than the engine does, as the mean of all its switches.
+function levelBias(heights, first) {
+    const steps = kEngineHeights.slice(first, heights.length).map((height, i) => Math.log2(height / heights[first + i])).filter(Number.isFinite);
+    return steps.length ? Math.floor(steps.reduce((sum, step) => sum + step) / steps.length * 100 + 0.5) / 100 : 0;
 }
 const guidsOf = node => node.materialRefs.map(ref => ref?.guid);
 const hasOtherMaterial = (guids, nodes) => {

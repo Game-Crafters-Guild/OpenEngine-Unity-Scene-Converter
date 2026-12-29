@@ -405,3 +405,144 @@ LODGroup:
     renderers:
     - renderer: {fileID: 4203}
   m_Enabled: 1
+--- !u!1 &5000
+GameObject:
+  m_Name: Gaps
+  m_IsActive: 1
+--- !u!4 &5001
+Transform:
+  m_GameObject: {fileID: 5000}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 0}
+--- !u!1 &5100
+GameObject:
+  m_Name: Near with gaps
+  m_IsActive: 1
+--- !u!4 &5101
+Transform:
+  m_GameObject: {fileID: 5100}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 5001}
+--- !u!33 &5102
+MeshFilter:
+  m_GameObject: {fileID: 5100}
+  m_Mesh: {fileID: -8123514999978671759, guid: e0000000000000000000000000000005, type: 3}
+--- !u!23 &5103
+MeshRenderer:
+  m_GameObject: {fileID: 5100}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_Materials:
+  - {fileID: 0}
+--- !u!1 &5200
+GameObject:
+  m_Name: Far with gaps
+  m_IsActive: 1
+--- !u!4 &5201
+Transform:
+  m_GameObject: {fileID: 5200}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 5001}
+--- !u!33 &5202
+MeshFilter:
+  m_GameObject: {fileID: 5200}
+  m_Mesh: {fileID: 2131994150004315498, guid: e0000000000000000000000000000005, type: 3}
+--- !u!23 &5203
+MeshRenderer:
+  m_GameObject: {fileID: 5200}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_Materials:
+  - {fileID: 0}
+--- !u!1 &5300
+GameObject:
+  m_Name: Sparks
+  m_IsActive: 1
+--- !u!4 &5301
+Transform:
+  m_GameObject: {fileID: 5300}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 5001}
+--- !u!199 &5303
+ParticleSystemRenderer:
+  m_GameObject: {fileID: 5300}
+  m_Enabled: 1
+--- !u!1 &5500
+GameObject:
+  m_Name: In both levels
+  m_IsActive: 1
+--- !u!4 &5501
+Transform:
+  m_GameObject: {fileID: 5500}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 5001}
+--- !u!33 &5502
+MeshFilter:
+  m_GameObject: {fileID: 5500}
+  m_Mesh: {fileID: -1597010259425679414, guid: e0000000000000000000000000000002, type: 3}
+--- !u!23 &5503
+MeshRenderer:
+  m_GameObject: {fileID: 5500}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_Materials:
+  - {fileID: 0}
+--- !u!1 &5600
+GameObject:
+  m_Name: With it
+  m_IsActive: 1
+--- !u!4 &5601
+Transform:
+  m_GameObject: {fileID: 5600}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 5001}
+--- !u!33 &5602
+MeshFilter:
+  m_GameObject: {fileID: 5600}
+  m_Mesh: {fileID: 8020387807903361058, guid: e0000000000000000000000000000002, type: 3}
+--- !u!23 &5603
+MeshRenderer:
+  m_GameObject: {fileID: 5600}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_Materials:
+  - {fileID: 0}
+--- !u!205 &5400
+LODGroup:
+  m_GameObject: {fileID: 5000}
+  m_LocalReferencePoint: {x: 0, y: 0, z: 0}
+  m_Size: 2
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.25
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 5103}
+    - renderer: {fileID: 0}
+    - renderer: {fileID: 5303}
+    - renderer: {fileID: 5503}
+    - renderer: {fileID: 5603}
+  - screenRelativeHeight: 0.01
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 5203}
+    - renderer: {fileID: 5503}
+  m_Enabled: 1

@@ -21,6 +21,7 @@ test('a model with levels takes the material of level 0, also when the file list
     assert.match(entities.get('Grass'), kPainted);
     assert.match(entities.get('Grass and moss'), kPainted);
     assert.doesNotMatch(entities.get('Far moss'), /material/);
+    assert.match(entities.get('Near'), /^LODGroup\.bias = 0\.82$/m); // log2(0.5 / 0.2) - 0.5
 });
 
 test('a change without an object is named, and no other object takes it', () => {

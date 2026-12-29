@@ -30,6 +30,12 @@ test('one level of a group is converted, by the name that the engine gives to a 
     assert.ok(!entities.has('Trunk far') && !entities.has('Leaves far'));
 });
 
+test('the levels of an object change at about the heights of the source, also when an instance changes a height', () => {
+    // The engine changes them at 0.5 and 0.2 of the picture, the source at 0.125 and 0.05: two steps of log2 later, less 0.5 for the sphere.
+    assert.match(entities.get('Trunk near'), /^LODGroup\.bias = 1\.5$/m);
+    for (const name of ['Trunk of all', 'Leaves near', 'Alone']) assert.doesNotMatch(entities.get(name), /LODGroup/);
+});
+
 test('a group that an instance switches off shows all its levels', () => {
     assert.deepEqual(['Trunk of all', 'Far trunk of all', 'Far leaves of all'].map(meshOf), ['SM_Oak', 'SM_Oak', 'SM_Oak_Leaves']);
 });
@@ -41,14 +47,17 @@ test('a group whose first level is not shown gives the first level that is', () 
     const shownOf = name => [`Near ${name}`, `Far ${name}`].filter(shown);
     assert.deepEqual(shownOf('as it is'), ['Near as it is']);
     for (const name of ['switched off', 'disabled', 'removed', 'lost']) assert.deepEqual(shownOf(name), [`Far ${name}`]);
+    assert.deepEqual(shownOf('with gaps'), ['Near with gaps']);
+    assert.match(entities.get('Near with gaps'), /^LODGroup\.bias = 0\.5$/m);
+    for (const name of ['In both levels', 'With it']) assert.ok(shown(name) && !/LODGroup/.test(entities.get(name)), name);
     assert.deepEqual(shownOf('without group'), ['Near without group', 'Far without group']);
     assert.ok(entities.has('Near with nothing on') && entities.has('Far with nothing on'));
     assert.deepEqual(['Shared', 'Other'].filter(shown), ['Shared', 'Other']);
     // The far shape stays only as the parent of the object below it.
     assert.deepEqual(['Near shape', 'Far shape', 'Far shape [plane]', 'Nest'].filter(shown), ['Near shape', 'Nest']);
     assert.match(entities.get('Far shape'), /scale = \(1, 1, 1\)/);
-    assert.deepEqual(report.filter(line => /^(mesh|lodGroup\.later)/.test(line)), [
-        'lodGroup.laterLevels: 2 mesh object(s) of later levels left out: a mesh of the engine has its own levels',
+    assert.deepEqual(report.filter(line => /^(mesh|lodGroup\.l)/.test(line)), [
+        'lodGroup.laterLevels: 3 mesh object(s) of later levels left out: a mesh of the engine has its own levels',
         'mesh.leftOut: Lost model/Near lost: the package does not have the mesh asset e00000000000000000000000000000ff']);
 });
 
