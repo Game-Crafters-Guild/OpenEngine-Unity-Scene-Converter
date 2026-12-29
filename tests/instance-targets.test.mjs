@@ -50,8 +50,8 @@ test('a model whose objects are above each other converts', () => {
 test('a change that names no object is left out and named, and one that the converter does not use is not named', () => {
     assert.match(entities.get('Unchanged'), /position = \(0, 0, 0\)/);
     assert.deepEqual(report, [
-        'prefab.override: Chest: The converter has no object for the changed m_IsActive (Assets/Models/SM_Chest.fbx)',
-        'prefab.override: Chest: The converter has no object for the changed m_LocalPosition.y (Assets/Models/SM_Chest.fbx)',
+        'prefab.override: Chest: The converter has no object for the changed m_IsActive of SM_Chest_Lid (Assets/Models/SM_Chest.fbx)',
+        'prefab.override: Chest: The converter has no object for the changed m_LocalPosition.y of SM_Chest_Lock (Assets/Models/SM_Chest.fbx)',
         'prefab.override: Unchanged: The converter has no object for the changed m_IsActive (Assets/Prefabs/Lantern.prefab)',
         'prefab.override: Unchanged: The converter has no object for the changed m_LocalPosition.y (Assets/Prefabs/Lantern.prefab)',
         'prefab.override: Unchanged: The converter has no object for the changed m_Materials (Assets/Prefabs/Lantern.prefab)',

@@ -40,6 +40,8 @@ internal sealed class SceneNode
     public string? MeshPrimitive;
     public double MatCount = 1;
     public List<UnityObjectReference?> MaterialRefs = [];
+    // Name and slot -> guid, of the levels that the model has after this mesh.
+    public Dictionary<(string Level, int Slot), string?> LaterLevelMaterials = [];
     public IReadOnlyList<string?> MatGuids => MaterialRefs.Select(r => r is { Embedded: false } ? r.Guid : null).ToArray();
     public double CastMode = 1; // Unity's: 0 off, 1 on, 2 two-sided, 3 shadows only
     public bool ReceiveShadows = true;
@@ -74,6 +76,7 @@ internal sealed class SceneNode
             MeshPrimitive = MeshPrimitive,
             MatCount = MatCount,
             MaterialRefs = [.. MaterialRefs],
+            LaterLevelMaterials = new(LaterLevelMaterials),
             CastMode = CastMode,
             ReceiveShadows = ReceiveShadows,
             RendererEnabled = RendererEnabled,
@@ -98,10 +101,16 @@ internal sealed class SceneNode
 }
 
 /// Parsed file structure — nodes in insertion order plus anchor aliases.
+/// An object of a model, or a component of the class Type of it. LevelOf is the node of the mesh that a later level belongs to.
+internal sealed record ModelObjectWithoutNode(string Name, string Type, string? LevelOf);
+
 internal sealed class FileStructure
 {
     public bool IsFbx;
     public bool IsRootListed; // of a model: the ids at its root are known
+    public bool HasPartIds; // of a model: the ids below its root are known
+    public bool? HasAllIds; // see SceneStructure.HasAllIds; set at once for a model
+    public readonly Dictionary<string, ModelObjectWithoutNode> ObjectsWithoutNode = []; // of a model, by id
     public string SourceGuid = "";
     public Dictionary<string, UnityYamlDoc> Documents = [];
     public List<LodSourceGroup> LodGroups = [];

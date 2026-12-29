@@ -42,8 +42,8 @@ public class InstanceTargetTests
         Assert.DoesNotContain("material", scene.Entities["Unchanged"]);
         Assert.Equal(
         [
-            "prefab.override: Chest: The converter has no object for the changed m_IsActive (Assets/Models/SM_Chest.fbx)",
-            "prefab.override: Chest: The converter has no object for the changed m_LocalPosition.y (Assets/Models/SM_Chest.fbx)",
+            "prefab.override: Chest: The converter has no object for the changed m_IsActive of SM_Chest_Lid (Assets/Models/SM_Chest.fbx)",
+            "prefab.override: Chest: The converter has no object for the changed m_LocalPosition.y of SM_Chest_Lock (Assets/Models/SM_Chest.fbx)",
             "prefab.override: Unchanged: The converter has no object for the changed m_IsActive (Assets/Prefabs/Lantern.prefab)",
             "prefab.override: Unchanged: The converter has no object for the changed m_LocalPosition.y (Assets/Prefabs/Lantern.prefab)",
             "prefab.override: Unchanged: The converter has no object for the changed m_Materials (Assets/Prefabs/Lantern.prefab)",

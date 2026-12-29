@@ -170,38 +170,39 @@ internal static class SceneStructure
             fbxSt.Add(root);
             fbxSt.RootIds.Add(root.Id);
             var parts = new List<ModelPart>();
-            if (!root.NonStaticFbx)
+            FbxScanner.Scan? scan = root.NonStaticFbx ? null : FbxScanner.ScanFbxMeshNodes(pkgEntry);
+            if (scan is { Meshes: { Count: > 0 } meshes })
             {
-                if (FbxScanner.ScanFbxMeshNodes(pkgEntry) is { Meshes: { Count: > 0 } meshes } scan)
+                FbxScanner.MeshNode rootScan = meshes.FirstOrDefault(n => n.Name == stem)
+                    ?? meshes.FirstOrDefault(n => n.Parent == null)
+                    ?? meshes[0];
+                // Of a mesh with levels, the body is level 0, also when the file lists a later level first.
+                if (kLevelRe.Match(rootScan.Name) is { Success: true } level)
+                    rootScan = meshes.Find(n => IsSameName(n.Name, $"{level.Groups[1].Value}_LOD0")) ?? rootScan;
+                root.MeshName = rootScan.MeshName;
+                parts.Add(new ModelPart(rootScan.Id, rootScan.Name, root.Id, IsBody: true, HasParts: false));
+                foreach (FbxScanner.MeshNode sn in scan.CanSplit ? meshes : [])
                 {
-                    FbxScanner.MeshNode rootScan = meshes.FirstOrDefault(n => n.Name == stem)
-                        ?? meshes.FirstOrDefault(n => n.Parent == null)
-                        ?? meshes[0];
-                    root.MeshName = rootScan.MeshName;
-                    parts.Add(new ModelPart(rootScan.Name, root.Id, IsBody: true, HasParts: false));
-                    foreach (FbxScanner.MeshNode sn in scan.CanSplit ? meshes : [])
-                    {
-                        if (sn == rootScan || FbxScanner.kFbxAuxNodeRe.IsMatch(sn.Name)) continue;
-                        SceneNode child = SceneNode.Make(sn.Name);
-                        child.MeshRef = new UnityObjectReference(unityGuid, null);
-                        child.MeshName = sn.MeshName;
-                        child.NonStaticFbx = false;
-                        child.Pos =
-                        [
-                            -(sn.Offset[0] - rootScan.Offset[0]),
-                            sn.Offset[1] - rootScan.Offset[1],
-                            sn.Offset[2] - rootScan.Offset[2],
-                        ];
-                        child.Father = root.Id;
-                        child.Order = fbxSt.Count;
-                        fbxSt.Add(child);
-                        root.Children.Add(child.Id);
-                        parts.Add(new ModelPart(sn.Name, child.Id, IsBody: false, HasParts: sn.HasParts));
-                        G.Stats.FbxSubPartNodes++;
-                    }
+                    if (sn == rootScan || FbxScanner.kFbxAuxNodeRe.IsMatch(sn.Name)) continue;
+                    SceneNode child = SceneNode.Make(sn.Name);
+                    child.MeshRef = new UnityObjectReference(unityGuid, null);
+                    child.MeshName = sn.MeshName;
+                    child.NonStaticFbx = false;
+                    child.Pos =
+                    [
+                        -(sn.Offset[0] - rootScan.Offset[0]),
+                        sn.Offset[1] - rootScan.Offset[1],
+                        sn.Offset[2] - rootScan.Offset[2],
+                    ];
+                    child.Father = root.Id;
+                    child.Order = fbxSt.Count;
+                    fbxSt.Add(child);
+                    root.Children.Add(child.Id);
+                    parts.Add(new ModelPart(sn.Id, sn.Name, child.Id, IsBody: false, HasParts: sn.HasParts));
+                    G.Stats.FbxSubPartNodes++;
                 }
             }
-            IndexModelIds(fbxSt, pkgEntry, parts);
+            IndexModelIds(fbxSt, pkgEntry, scan?.Objects, parts);
             ctx.StructureCache[unityGuid] = fbxSt;
             return fbxSt;
         }
@@ -537,20 +538,34 @@ internal static class SceneStructure
     private static readonly HashSet<string> kObjectProps = ["m_Name", "m_IsActive", "m_Enabled", "m_CastShadows", "m_ReceiveShadows"];
     private static readonly Regex kVolumeDocRe = new("^--- !u!114 ", RegexOptions.Multiline | RegexOptions.Compiled);
 
-    // The ids that every model gives to the object, the transform, and the renderer at its root (fileIdsGeneration 2).
-    private static readonly (string Type, string Id)[] kModelRootIds =
-        [("1", "919132149155446097"), ("4", "-8679921383154817045"), ("23", "-7511558181221131132")];
+    private static readonly Dictionary<string, string> kModelClasses = new()
+    {
+        ["1"] = "GameObject", ["4"] = "Transform", ["23"] = "MeshRenderer", ["33"] = "MeshFilter", ["137"] = "SkinnedMeshRenderer",
+        ["64"] = "MeshCollider", ["95"] = "Animator", ["111"] = "Animation", ["205"] = "LODGroup",
+    };
+    private static bool IsModelRenderer(string type) => type is "23" or "33" or "137";
+    // Components that have no node here. The last three are at the root of a model.
+    private static bool IsOtherModelComponent(string type) => type is "64" or "95" or "111" or "205";
+
+    // The id of an object of a model of the newer kind (fileIdsGeneration 2), or of a component of it. `objectPath` has a
+    // slash before each name, and is empty for the root.
+    private static string ModelObjectId(string type, string objectPath) =>
+        XxHash64.Of($"Type:{kModelClasses[type]}->//RootNode/root{objectPath}{(type == "1" ? "" : $"/{kModelClasses[type]}")}0");
 
     // `100002: Lid`, or since 2019 `1: 100002` with `second: Lid` in the next line.
     private static readonly Regex kModelIdRe = new(@"^ +([0-9]+): (?:(-?[0-9]+)\r?\n +second: )?(.*)$", RegexOptions.Multiline | RegexOptions.Compiled);
     private static readonly Regex kNewerModelIdsRe = new(@"^ +fileIdsGeneration: 2\r?$", RegexOptions.Multiline | RegexOptions.Compiled);
+    private static readonly Regex kKeepsTopRe = new(@"^ +preserveHierarchy: 1\r?$", RegexOptions.Multiline | RegexOptions.Compiled);
+    private static readonly Regex kLevelRe = new("^(.+)_LOD[0-9]+$", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static bool IsSameName(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
     // A mesh of a model.
-    private sealed record ModelPart(string Name, string NodeId, bool IsBody, bool HasParts);
+    private sealed record ModelPart(string Id, string Name, string NodeId, bool IsBody, bool HasParts);
 
     // The ids that an older model lists in its import settings. The class is in an id of that kind. HasNewerIds is set
-    // for a model of the newer kind, whose ids are hashes.
-    internal static (List<(string Id, string Type, string Name)> Ids, bool HasNewerIds) ReadModelIds(PkgEntry entry)
+    // for a model of the newer kind, whose ids are hashes, and KeepsTop for one that keeps a single object at the top
+    // below the root.
+    internal static (List<(string Id, string Type, string Name)> Ids, bool HasNewerIds, bool KeepsTop) ReadModelIds(PkgEntry entry)
     {
         string settingsFile = Js.PathJoin(entry.Dir, "asset.meta");
         string settings = File.Exists(settingsFile) ? Js.ReadFileUtf8(settingsFile) : "";
@@ -560,29 +575,73 @@ internal static class SceneStructure
             string first = match.Groups[1].Value, name = match.Groups[3].Value.Trim();
             ids.Add(match.Groups[2].Success ? (match.Groups[2].Value, first, name) : (first, first.Length > 5 ? first[..^5] : "", name));
         }
-        return (ids, kNewerModelIdsRe.IsMatch(settings));
+        return (ids, kNewerModelIdsRe.IsMatch(settings), kKeepsTopRe.IsMatch(settings));
     }
 
-    // The nodes of the ids that a model gives to its objects. Of the newer kind, only the ids at the root are known.
-    private static void IndexModelIds(FileStructure st, PkgEntry entry, List<ModelPart> parts)
+    // The path of each object of a model below the root: a single object at the top is the root itself, unless the import
+    // settings keep it. An object whose path another one has too is not in the result: its id is not known.
+    private static Dictionary<string, string> ModelObjectPaths(List<FbxScanner.ModelObject> objects, bool keepsTop)
     {
-        var (ids, hasNewerIds) = ReadModelIds(entry);
-        foreach ((string rootType, string rootId) in kModelRootIds) Index(rootId, rootType, st.RootIds[0]);
+        Dictionary<string, FbxScanner.ModelObject> byId = objects.ToDictionary(o => o.Id);
+        List<FbxScanner.ModelObject> tops = objects.FindAll(o => o.Parent == null);
+        var paths = new Dictionary<string, string>();
+        if (tops.Count == 1 && !keepsTop) paths[tops[0].Id] = "";
+        string PathOf(FbxScanner.ModelObject o)
+        {
+            if (paths.TryGetValue(o.Id, out string? known)) return known;
+            paths[o.Id] = ""; // ends a circle of parents, which only a damaged file has
+            return paths[o.Id] = $"{(o.Parent != null ? PathOf(byId[o.Parent]) : "")}/{o.Name}";
+        }
+        return objects.GroupBy(PathOf).Where(same => same.Count() == 1).ToDictionary(same => same.First().Id, same => same.Key);
+    }
+
+    // The nodes of the ids that a model gives to its objects, and the names of the objects that have no node. An older
+    // model lists its ids. A newer one does not, and its ids come from `objects`; without them only the ids at the root
+    // are known.
+    private static void IndexModelIds(FileStructure st, PkgEntry entry, List<FbxScanner.ModelObject>? objects, List<ModelPart> parts)
+    {
+        var (ids, hasNewerIds, keepsTop) = ReadModelIds(entry);
+        string rootId = st.RootIds[0];
+        Dictionary<string, string>? paths = hasNewerIds && objects != null ? ModelObjectPaths(objects, keepsTop) : null;
+        st.HasPartIds = paths != null;
+        st.HasAllIds = paths != null && paths.Count == objects!.Count;
         st.IsRootListed = hasNewerIds;
+        foreach (string type in paths != null ? ["1", "4"] : new[] { "1", "4", "23" }) Index(ModelObjectId(type, ""), type, rootId);
         foreach ((string id, string type, string name) in ids)
         {
-            bool isRenderer = type is "23" or "33" or "137";
             if (name == "//RootNode")
             {
                 st.IsRootListed = true;
-                if (isRenderer || type is "1" or "4") Index(id, type, st.RootIds[0]);
+                if (IsModelRenderer(type) || type is "1" or "4") Index(id, type, rootId);
                 continue;
             }
             List<ModelPart> named = parts.FindAll(p => p.Name == name);
-            if (named.Count != 1) continue;
+            if (kModelClasses.ContainsKey(type)) IndexObject(id, type, name, named.Count == 1 ? named[0] : null);
+        }
+        if (paths == null) return;
+        foreach (string type in new[] { "95", "111", "205" }) IndexObject(ModelObjectId(type, ""), type, st.Get(rootId).Name, null);
+        foreach (FbxScanner.ModelObject o in objects!)
+        {
+            if (!paths.TryGetValue(o.Id, out string? objectPath)) continue;
+            ModelPart? part = parts.Find(p => p.Id == o.Id);
+            string[] types = [.. objectPath.Length > 0 ? new[] { "1", "4" } : [], .. o.HasMesh ? new[] { "23", "33", "137", "64" } : []];
+            foreach (string type in types) IndexObject(ModelObjectId(type, objectPath), type, o.Name, part);
+        }
+
+        void IndexObject(string id, string type, string name, ModelPart? part)
+        {
             // The node of a part has its place in the model, not in its parent, and the parts below it are beside it: a
             // change of the place, or of a part with parts, has no counterpart.
-            if (isRenderer || (type == "1" && !named[0].IsBody && !named[0].HasParts)) Index(id, type, named[0].NodeId);
+            if (part != null && (IsModelRenderer(type) || (type == "1" && !part.IsBody && !part.HasParts)))
+            {
+                Index(id, type, part.NodeId);
+                return;
+            }
+            Match level = kLevelRe.Match(name);
+            string baseName = level.Groups[1].Value;
+            ModelPart? near = level.Success && IsModelRenderer(type)
+                ? parts.Find(p => IsSameName(p.Name, baseName) || IsSameName(p.Name, $"{baseName}_LOD0")) : null;
+            st.ObjectsWithoutNode[id] = new ModelObjectWithoutNode(name, type, near?.NodeId);
         }
 
         void Index(string id, string type, string nodeId)
@@ -615,24 +674,36 @@ internal static class SceneStructure
     }
 
     // The node and the class of a target, in the file itself or in a prefab nested in it. Removed is set when an instance
-    // in between took the target out: a change of it has no effect. Empty when no file lists it.
-    private static (string? NodeId, string? Type, bool Removed) TargetOf(FileStructure st, string? fileId)
+    // in between took the target out: a change of it has no effect. Object is an object of a model without a node. Empty
+    // when no file lists the target.
+    private static (string? NodeId, string? Type, bool Removed, ModelObjectWithoutNode? Object) TargetOf(FileStructure st, string? fileId)
     {
         if (fileId == null || !kFileIdRe.IsMatch(fileId)) return default;
         foreach (string id in new[] { fileId, NegativeId(fileId) })
         {
-            if (st.RemovedIds.Contains(id)) return (null, null, true);
-            if (st.AnchorToNode.TryGetValue(id, out string? nodeId)) return (nodeId, st.AnchorTypes.GetValueOrDefault(id), false);
+            if (st.RemovedIds.Contains(id)) return (null, null, true, null);
+            if (st.AnchorToNode.TryGetValue(id, out string? nodeId)) return (nodeId, st.AnchorTypes.GetValueOrDefault(id), false, null);
+            if (st.ObjectsWithoutNode.TryGetValue(id, out ModelObjectWithoutNode? withoutNode)) return (null, null, false, withoutNode);
         }
         foreach (var (instanceId, inst) in st.InstanceClones ?? [])
         {
             if (inst.HasOtherIds) continue;
             var nested = TargetOf(inst.Sub, NestedId(fileId, instanceId));
             if (nested.Removed) return nested;
-            if (nested.NodeId != null) return (inst.Map.GetValueOrDefault(nested.NodeId), nested.Type, false);
+            if (nested.NodeId != null) return (inst.Map.GetValueOrDefault(nested.NodeId), nested.Type, false, null);
+            if (nested.Object is { } found)
+                return (null, null, false, found with { LevelOf = found.LevelOf != null ? inst.Map.GetValueOrDefault(found.LevelOf) : null });
         }
         return default;
     }
+
+    // True when the id of each object of a file is known. A target that is not one of them is an object that the file had
+    // in an earlier version, and its change does nothing in the source either.
+    private static bool HasAllIds(FileStructure st) => st.HasAllIds ??= st.Documents.Values.Where(doc => doc.ClassId == "1001")
+        .All(doc => st.InstanceClones?.GetValueOrDefault(doc.Anchor) is { HasOtherIds: false } inst && HasAllIds(inst.Sub)); // no clone for a prefab that is left out
+
+    private static string NoObjectFor(string props, ModelObjectWithoutNode? modelObject) =>
+        $"The converter has no object for the changed {props}{(modelObject != null ? $" of {modelObject.Name}" : "")}";
 
     // True when a file lists the root: a target that no file lists is then another object. Only a model without import
     // settings does not list it.
@@ -643,6 +714,7 @@ internal static class SceneStructure
     // caller may take it for the root.
     private static bool IsComponentWithoutNode(FileStructure st, string fileId)
     {
+        if (TargetOf(st, fileId).Object is { } found && IsOtherModelComponent(found.Type)) return true;
         UnityYamlDoc? doc = FindDocument(st, fileId);
         // A RectTransform at the root of a prefab places the instance.
         if (doc?.ClassId == "224") return (doc.Data?.Map("m_Father")?.Str("fileID") ?? "0") != "0";
@@ -723,11 +795,11 @@ internal static class SceneStructure
         List<string> objects = ListOf("m_RemovedGameObjects");
         foreach (string id in objects.Concat(ListOf("m_RemovedComponents")))
         {
-            (string? nodeId, string? type, bool removed) = TargetOf(sub, id);
+            (string? nodeId, string? type, bool removed, ModelObjectWithoutNode? modelObject) = TargetOf(sub, id);
             if (kFileIdRe.IsMatch(id)) st.RemovedIds.Add(NestedId(id, instanceId));
             if (sub.AnchorToLodGroup.TryGetValue(id, out LodSourceGroup? group)) groupClones[group].Enabled = false;
             SceneNode? node = nodeId != null ? st.TryGet(map.GetValueOrDefault(nodeId)) : null;
-            if (node == null && !removed && objects.Contains(id)) leaveOverrideOut($"Unresolved removed object {id}, so it is still there");
+            if (node == null && !removed && objects.Contains(id)) leaveOverrideOut($"Unresolved removed object {modelObject?.Name ?? id}, so it is still there");
             if (node == null) continue;
             if (type == "1") node.Active = false;
             else if (type is "23" or "33") RemoveMesh(node);
@@ -842,6 +914,14 @@ internal static class SceneStructure
         void LeaveOverrideOut(string reason) =>
             rootClone.Problems.Add(("prefab.override", $"{reason} ({ctx.PkgGet(srcGuid!)!.AssetPath})"));
         groupState.Problems.ForEach(LeaveOverrideOut);
+        var outdatedIds = new List<string>();
+        // Asked for a target without a node.
+        bool IsOutdated(string id, ModelObjectWithoutNode? modelObject)
+        {
+            if (modelObject != null || !kFileIdRe.IsMatch(id) || !HasAllIds(sub) || FindDocument(sub, id) != null) return false;
+            if (!outdatedIds.Contains(id)) outdatedIds.Add(id);
+            return true;
+        }
 
         foreach (Modification m in mods)
         {
@@ -854,10 +934,10 @@ internal static class SceneStructure
             UnityYamlDoc? targetDoc = FindDocument(sub, m.Target);
             // A mesh collider (64), a skinned renderer (137), and a particle renderer (199) are not converted.
             if (targetDoc?.ClassId is "64" or "137" or "199") continue;
-            (string? nodeId, string? type, bool removed) = TargetOf(sub, m.Target);
+            (string? nodeId, string? type, bool removed, ModelObjectWithoutNode? modelObject) = TargetOf(sub, m.Target);
             if (removed) continue;
             SceneNode? node = nodeId != null && type == "33" ? st.TryGet(map.GetValueOrDefault(nodeId)) : null;
-            if (node == null && targetDoc == null && IsSingleModel(sub)) node = rootClone;
+            if (node == null && modelObject == null && targetDoc == null && !HasAllIds(sub) && IsSingleModel(sub)) node = rootClone;
             if (node == null)
             {
                 LeaveOverrideOut($"Unresolved MeshFilter override {m.Target ?? "no id"}, so the mesh of the prefab stays");
@@ -929,14 +1009,20 @@ internal static class SceneStructure
                 {
                     (int? Size, Dictionary<int, UnityObjectReference?> Slots) rec = matByTarget[t];
                     materialSeenTargets.Add(t);
-                    (string? nodeId, string? type, bool removed) = TargetOf(sub, t);
-                    if (removed) continue;
+                    (string? nodeId, string? type, bool removed, ModelObjectWithoutNode? modelObject) = TargetOf(sub, t);
+                    if (removed || (nodeId == null && IsComponentWithoutNode(sub, t))) continue;
+                    if (modelObject?.LevelOf is string levelOf && st.TryGet(map.GetValueOrDefault(levelOf)) is { } near)
+                    {
+                        foreach ((int slot, UnityObjectReference? reference) in rec.Slots) near.LaterLevelMaterials[(modelObject.Name, slot)] = reference?.Guid;
+                        continue;
+                    }
                     SceneNode? node = nodeId != null && type is "23" or "137" ? st.TryGet(map.GetValueOrDefault(nodeId!)) : null;
-                    if (node == null && singleTarget && sub.IsFbx) node = soleMeshClone;
+                    if (node == null && modelObject == null && singleTarget && sub.IsFbx && !sub.HasPartIds) node = soleMeshClone;
+                    if (node == null && IsOutdated(t, modelObject)) continue;
                     if (node == null)
                     {
                         G.Stats.DroppedMaterialOverrides += rec.Slots.Values.Count(v => v != null);
-                        LeaveOverrideOut("The converter has no object for the changed m_Materials");
+                        LeaveOverrideOut(NoObjectFor("m_Materials", modelObject));
                         continue;
                     }
                     if (rec.Size is int size)
@@ -960,7 +1046,7 @@ internal static class SceneStructure
         string? rootTransformCorr = null, rootGoCorr = null;
         if (strippedRefs != null)
         {
-            bool IsUnlisted(string id) => TargetOf(sub, id) is { NodeId: null, Removed: false };
+            bool IsUnlisted(string id) => TargetOf(sub, id) is { NodeId: null, Removed: false, Object: null };
             List<string> un4 = [.. strippedRefs.Value.T4.Where(IsUnlisted)];
             List<string> un1 = [.. strippedRefs.Value.T1.Where(IsUnlisted)];
             if (un4.Count == 1) rootTransformCorr = un4[0];
@@ -998,7 +1084,7 @@ internal static class SceneStructure
                 LeaveOverrideOut($"Invalid override target {target}");
                 continue;
             }
-            (string? nodeId, string? type, bool removed) = TargetOf(sub, target);
+            (string? nodeId, string? type, bool removed, ModelObjectWithoutNode? modelObject) = TargetOf(sub, target);
             if (removed) continue;
             SceneNode? node = nodeId != null ? st.TryGet(map.GetValueOrDefault(nodeId)) : null;
             if (node == null && IsComponentWithoutNode(sub, target)) continue;
@@ -1012,13 +1098,14 @@ internal static class SceneStructure
                 // change goes there only when the prefab has no second object.
                 bool isRoot = isKnownRoot || (!rootListed && (hasTrs ? rootTransformCorr == null && !rootTrsApplied
                     : (hasName && !rootNameApplied) || (singleModel && rootTransformCorr == null)));
+                if (!isRoot && IsOutdated(target, modelObject)) continue;
                 if (!isRoot)
                 {
                     if (!hasTrs) G.Stats.DroppedDeepPropOverrides++;
                     else if (rootTransformCorr != null) G.Stats.DroppedDeepTrsOverrides++;
                     else G.Stats.ModTargetConflicts++;
                     if (groupMods.Any(m => m.PropertyPath == "m_IsActive" && !Truthy01(m.Value))) G.Stats.DroppedDeepActiveDisables++;
-                    LeaveOverrideOut($"The converter has no object for the changed {string.Join(", ", used)}");
+                    LeaveOverrideOut(NoObjectFor(string.Join(", ", used), modelObject));
                     continue;
                 }
                 if (hasTrs) rootTrsApplied = true;
@@ -1030,6 +1117,7 @@ internal static class SceneStructure
                 ApplyModification(node, m.PropertyPath, m.Value, type);
         }
         ApplyRemovals(st, sub, map, groupState.Clones, mod, doc.Anchor, LeaveOverrideOut);
+        if (outdatedIds.Count > 0) LeaveOverrideOut($"No object has the id {string.Join(" or ", outdatedIds)}, so the change does nothing, as in the source");
 
         st.InstanceClones ??= [];
         st.InstanceClones[doc.Anchor] = new InstanceClone { SourceGuid = srcGuid!, Sub = sub, Map = map, GroupClones = groupState.Clones, RootCloneId = rootCloneId };

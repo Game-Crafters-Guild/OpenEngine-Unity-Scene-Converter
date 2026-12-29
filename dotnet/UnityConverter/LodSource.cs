@@ -189,11 +189,13 @@ internal static class LodSource
     // The source shows one level of a group at a time, and a mesh of the engine has its own levels. So the scene gets the
     // first level that shows a mesh, and this gives the mesh objects of the levels after it. An object that another group
     // shows is not one of them. A group that is off shows all levels, and so does one whose members a prefab instance
-    // changes, because these are not known.
-    public static HashSet<SceneNode> MeshesOfLaterLevels(FileStructure st, Func<SceneNode, bool> isMeshNode, Func<SceneNode, bool> isShown)
+    // changes, because these are not known. UnlikeFirst has a mesh object of the first level for each group with a later
+    // level of the same model that has another material.
+    public static (HashSet<SceneNode> Later, HashSet<SceneNode> UnlikeFirst) MeshesOfLaterLevels(FileStructure st, Func<SceneNode, bool> isMeshNode, Func<SceneNode, bool> isShown)
     {
         var shown = new HashSet<SceneNode>();
         var later = new HashSet<SceneNode>();
+        var unlikeFirst = new HashSet<SceneNode>();
         foreach (LodSourceGroup group in st.LodGroups)
         {
             if (!group.Enabled || group.UnsupportedOverrides.Any(change => kMembersRe.IsMatch((string)change["propertyPath"]!))) continue;
@@ -201,11 +203,20 @@ internal static class LodSource
             int first = levels.FindIndex(nodes => nodes.Any(isShown));
             if (first < 0) continue;
             shown.UnionWith(levels[first]);
-            later.UnionWith(levels.Skip(first + 1).SelectMany(nodes => nodes));
+            foreach (SceneNode node in levels.Skip(first + 1).SelectMany(nodes => nodes))
+            {
+                later.Add(node);
+                List<SceneNode> near = levels[first].FindAll(other => isShown(other) && other.MeshRef != null && other.MeshRef.Guid == node.MeshRef?.Guid);
+                if (near.Count > 0 && HasOtherMaterial(node.MaterialRefs.Select(reference => reference?.Guid), near)) unlikeFirst.Add(near[0]);
+            }
         }
         later.ExceptWith(shown);
-        return later;
+        return (later, unlikeFirst);
     }
+
+    public static bool HasOtherMaterial(IEnumerable<string?> guids, List<SceneNode> nodes) =>
+        guids.Any(guid => guid != null && !nodes.Exists(node => node.MaterialRefs.Exists(reference => reference?.Guid == guid)));
+
     private static readonly Regex kMembersRe = new(@"^(m_Enabled$|m_LODs\.Array\.(size$|data\[[0-9]+\]\.renderers))", RegexOptions.Compiled);
 
     public static List<string> UnsupportedBindings(SceneNode node)

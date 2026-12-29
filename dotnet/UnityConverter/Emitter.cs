@@ -352,9 +352,15 @@ internal static class Emitter
         // Without a project folder no model is copied, so a model of the package is enough.
         bool IsShown(SceneNode n) => n.RendererEnabled && IsOn(n)
             && (n.MeshPrimitive != null || MeshOf(n) != null || (ctx.ModelSeedDir == null && ctx.PkgGet(n.MeshRef!.Guid) != null));
-        HashSet<SceneNode> laterLevels = LodSource.MeshesOfLaterLevels(st, HasMesh, IsShown);
+        var (laterLevels, unlikeFirst) = LodSource.MeshesOfLaterLevels(st, HasMesh, IsShown);
         if (laterLevels.Count > 0) G.NoteDropped("lodGroup.laterLevels", $"{laterLevels.Count} mesh object(s) of later levels left out: a mesh of the engine has its own levels", ctx.Verbose);
         bool IsMeshNode(SceneNode n) => HasMesh(n) && !laterLevels.Contains(n);
+        foreach (string nid in st.NodeOrder)
+        {
+            SceneNode n = st.Get(nid);
+            if (unlikeFirst.Contains(n) || (LodSource.HasOtherMaterial(n.LaterLevelMaterials.Values, [n]) && IsMeshNode(n) && IsShown(n)))
+                LeftOutParts.Note("lodGroup.levelMaterial", st.ObjectPath(nid), "A later level has a material of its own, and the engine draws it with the material of the first level");
+        }
 
         void CountSubtreeSkips(string nid)
         {
