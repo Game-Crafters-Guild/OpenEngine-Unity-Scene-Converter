@@ -27,8 +27,9 @@ test('the instance changes the type of a light, also from a type without a count
 
 test('a light that the instance removes is not in the scene', () => assert.equal(entities.has('Removed'), false));
 
-test('a light in a nested prefab is reached by its unlisted and by its listed id', () => {
+test('a light in a nested prefab is reached by its listed id, and by an id that the file does not list', () => {
     assert.deepEqual(light('Lamp'), { ...kLamp, enabled: 'false' });
     assert.deepEqual(light('ListedOff'), { ...kLamp, enabled: 'false' });
+    assert.deepEqual(light('BareLamp'), { ...kLamp, enabled: 'false' }); // the light of BareRemoved is gone
     assert.deepEqual(report, []);
 });

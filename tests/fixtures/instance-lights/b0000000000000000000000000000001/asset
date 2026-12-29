@@ -134,3 +134,29 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
   m_SourcePrefab: {fileID: 100100000, guid: b0000000000000000000000000000004, type: 3}
+--- !u!1001 &9000
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 100, guid: b0000000000000000000000000000005, type: 3}
+      propertyPath: m_Name
+      value: BareOff
+      objectReference: {fileID: 0}
+    - target: {fileID: 5092, guid: b0000000000000000000000000000005, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: b0000000000000000000000000000005, type: 3}
+--- !u!1001 &9500
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 100, guid: b0000000000000000000000000000005, type: 3}
+      propertyPath: m_Name
+      value: BareRemoved
+      objectReference: {fileID: 0}
+    m_RemovedComponents:
+    - {fileID: 5092, guid: b0000000000000000000000000000005, type: 3}
+  m_SourcePrefab: {fileID: 100100000, guid: b0000000000000000000000000000005, type: 3}

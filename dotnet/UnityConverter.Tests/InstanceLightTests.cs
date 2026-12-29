@@ -26,6 +26,7 @@ public class InstanceLightTests
         Assert.False(scene.Entities.ContainsKey("Removed"));
         Assert.Equal(kLamp + "; enabled = false", Light(scene, "Lamp")); // in a nested prefab, by its unlisted id
         Assert.Equal(kLamp + "; enabled = false", Light(scene, "ListedOff"));
+        Assert.Equal(kLamp + "; enabled = false", Light(scene, "BareLamp")); // the light of BareRemoved is gone
         Assert.Empty(scene.Report);
     }
 }

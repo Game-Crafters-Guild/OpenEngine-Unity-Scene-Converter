@@ -594,7 +594,14 @@ internal static class SceneStructure
     private static bool IsSingleModel(FileStructure st) =>
         st.Count == 1 && (st.IsFbx || (st.InstanceClones?.Values.FirstOrDefault() is { } inst && IsSingleModel(inst.Sub)));
 
-    // The node and the class of a light that only a nested prefab lists, or null.
+    // The node and the class of the object or component that an override or a removal names. `sub` lists it, or it is a
+    // light that only a nested prefab lists.
+    private static (string? NodeId, string? Type) TargetOf(FileStructure sub, string fileId)
+    {
+        if (sub.AnchorToNode.TryGetValue(fileId, out string? nodeId)) return (nodeId, sub.AnchorTypes.GetValueOrDefault(fileId));
+        return kFileIdRe.IsMatch(fileId) && NestedLight(sub, fileId) is { } light ? light : default;
+    }
+
     private static (string NodeId, string Type)? NestedLight(FileStructure st, string fileId)
     {
         foreach (var (instanceId, inst) in st.InstanceClones ?? [])
@@ -626,9 +633,9 @@ internal static class SceneStructure
             if (!sub.AnchorToNode.ContainsKey(id)) leaveOverrideOut($"Unresolved removed object {id}, so it is still there");
         foreach (string id in objects.Concat(ListOf("m_RemovedComponents")))
         {
-            SceneNode? node = sub.AnchorToNode.TryGetValue(id, out string? sid) ? st.TryGet(map.GetValueOrDefault(sid)) : null;
+            (string? nodeId, string? type) = TargetOf(sub, id);
+            SceneNode? node = nodeId != null ? st.TryGet(map.GetValueOrDefault(nodeId)) : null;
             if (node == null) continue;
-            string? type = sub.AnchorTypes.GetValueOrDefault(id);
             if (type == "1") node.Active = false;
             else if (type is "23" or "33") RemoveMesh(node);
             else if (type == "108") node.Light = null;
@@ -901,10 +908,8 @@ internal static class SceneStructure
                 LeaveOverrideOut($"Invalid override target {target}");
                 continue;
             }
-            (string NodeId, string Type)? light = sub.AnchorToNode.ContainsKey(target) ? null : NestedLight(sub, target);
-            string? nid = light?.NodeId ?? sub.AnchorToNode.GetValueOrDefault(target);
-            string? type = light?.Type ?? sub.AnchorTypes.GetValueOrDefault(target);
-            SceneNode? node = nid != null ? st.TryGet(map.GetValueOrDefault(nid)) : null;
+            (string? nodeId, string? type) = TargetOf(sub, target);
+            SceneNode? node = nodeId != null ? st.TryGet(map.GetValueOrDefault(nodeId)) : null;
             if (node == null && IsComponentWithoutNode(sub, target)) continue;
             if (node == null)
             {

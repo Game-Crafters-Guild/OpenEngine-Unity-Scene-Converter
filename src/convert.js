@@ -1395,7 +1395,13 @@ function isSingleModel(st) {
     return st.nodes.size === 1 && (st.isFbx || (!!inst && isSingleModel(inst.sub)));
 }
 
-// The node and the class of a light that only a nested prefab lists, or null.
+// The node and the class of the object or component that an override or a removal names. `sub` lists it, or it is a
+// light that only a nested prefab lists.
+function targetOf(sub, fileID) {
+    if (sub.anchorToNode.has(fileID)) return { nodeId: sub.anchorToNode.get(fileID), type: sub.anchorTypes.get(fileID) };
+    return (isFileId(fileID) && nestedLight(sub, fileID)) || {};
+}
+
 function nestedLight(st, fileID) {
     for (const [instanceId, inst] of st.instanceClones || []) {
         const id = nestedId(fileID, instanceId);
@@ -1420,9 +1426,9 @@ function applyRemovals(st, sub, map, mod, leaveOverrideOut) {
     for (const ref of listOf(mod.m_RemovedGameObjects))
         if (!sub.anchorToNode.has(ref.fileID)) leaveOverrideOut(`Unresolved removed object ${ref.fileID}, so it is still there`);
     for (const ref of [...listOf(mod.m_RemovedGameObjects), ...listOf(mod.m_RemovedComponents)]) {
-        const node = st.nodes.get(map.get(sub.anchorToNode.get(ref.fileID)));
+        const { nodeId, type } = targetOf(sub, ref.fileID);
+        const node = st.nodes.get(map.get(nodeId));
         if (!node) continue;
-        const type = sub.anchorTypes.get(ref.fileID);
         if (type === '1') node.active = false;
         else if (type === '23' || type === '33') removeMesh(node);
         else if (type === '108') node.light = null;
@@ -1631,10 +1637,8 @@ function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
             leaveOverrideOut(`Invalid override target ${target}`);
             continue;
         }
-        const light = sub.anchorToNode.has(target) ? null : nestedLight(sub, target);
-        const nid = light?.nodeId ?? sub.anchorToNode.get(target);
-        const type = light?.type ?? sub.anchorTypes.get(target);
-        let node = nid ? st.nodes.get(map.get(nid)) : null;
+        const { nodeId, type } = targetOf(sub, target);
+        let node = nodeId ? st.nodes.get(map.get(nodeId)) : null;
         if (!node && isComponentWithoutNode(sub, target)) continue;
         if (!node) {
             const hasTrs = mods.some(m => TRS_PROPS.has(m.propertyPath));
