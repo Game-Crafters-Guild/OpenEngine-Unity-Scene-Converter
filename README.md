@@ -259,6 +259,7 @@ converts everything else, and names the part in the report at the end (and in
 | `prefab.leftOut` | The whole instance: its prefab is missing, not readable, empty, or contains itself |
 | `prefab.override` | One change of the instance, because the converter has no object for it or cannot apply it; the prefab's own value stays. Most likely nothing, when the line says that no object has the id |
 | `prefab.reference` | One entry of the file that names two objects or a foreign prefab, and the first one stays; or the parent of an object that is above itself |
+| `terrain.leftOut` | The terrain: its ground, with the trees and details on it. The other objects are converted |
 | `volume.leftOut` | The volume profile, because it is missing or not readable |
 
 Parts with the same reason share a line, which names the first five and counts
@@ -493,11 +494,14 @@ other ID schemes, null and missing references, malformed static buffers,
 material-domain preservation and independent triangle/UV tangent-frame checks.
 All fixtures are synthetic; no licensed asset data is distributed.
 
-## Limitations (all counted in stats)
+## Limitations
 
-- Skinned meshes, characters (non-`SM_*` FBX), cameras, particles, colliders,
-  MonoBehaviours, terrain: skipped. Lights: directional + point converted;
-  spot/area skipped.
+- Skinned meshes, characters (non-`SM_*` FBX), cameras and particles: skipped, and
+  counted in the stats. Lights: directional + point converted; spot/area skipped,
+  and counted in the stats.
+- Terrain: skipped with its trees and details. The report names each one
+  (`terrain.leftOut`), because it is often the ground of the scene.
+- Colliders and MonoBehaviours: skipped, not counted and not in the report.
 - Additional-light (point/spot) shadows: `--local-shadows` picks the policy.
   `faithful` (default) emits the source light's shadow flag plus a
   `Light.shadowResolutionTier` (engine 1/2/3 = Low/Medium/High) mapped from

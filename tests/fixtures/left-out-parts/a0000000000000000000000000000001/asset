@@ -589,6 +589,88 @@ PrefabInstance:
 Transform:
   m_CorrespondingSourceObject: {fileID: broken-id, guid: a0000000000000000000000000000003, type: 3}
   m_PrefabInstance: {fileID: 3300}
+--- !u!1 &2700
+GameObject:
+  m_Name: Ground
+  m_IsActive: 1
+--- !u!4 &2701
+Transform:
+  m_GameObject: {fileID: 2700}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 0}
+--- !u!218 &2708
+Terrain:
+  m_GameObject: {fileID: 2700}
+  m_Enabled: 1
+  m_TerrainData: {fileID: 15600000, guid: a00000000000000000000000000000fe, type: 2}
+--- !u!1 &2710
+GameObject:
+  m_Name: GroundOff
+  m_IsActive: 1
+--- !u!4 &2711
+Transform:
+  m_GameObject: {fileID: 2710}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 0}
+--- !u!218 &2718
+Terrain:
+  m_GameObject: {fileID: 2710}
+  m_Enabled: 0
+  m_TerrainData: {fileID: 15600000, guid: a00000000000000000000000000000fe, type: 2}
+--- !u!1001 &3600
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 100, guid: a00000000000000000000000000000f0, type: 3}
+      propertyPath: m_Name
+      value: LandA
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: a00000000000000000000000000000f0, type: 3}
+--- !u!1001 &3610
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 100, guid: a00000000000000000000000000000f0, type: 3}
+      propertyPath: m_Name
+      value: LandB
+      objectReference: {fileID: 0}
+    - target: {fileID: 118, guid: a00000000000000000000000000000f0, type: 3}
+      propertyPath: m_HeightmapPixelError
+      value: 3
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: a00000000000000000000000000000f0, type: 3}
+--- !u!1001 &3620
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 100, guid: a00000000000000000000000000000f0, type: 3}
+      propertyPath: m_Name
+      value: LandOff
+      objectReference: {fileID: 0}
+    - target: {fileID: 118, guid: a00000000000000000000000000000f0, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: a00000000000000000000000000000f0, type: 3}
+--- !u!1001 &3630
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 100, guid: a00000000000000000000000000000f0, type: 3}
+      propertyPath: m_Name
+      value: LandRemoved
+      objectReference: {fileID: 0}
+    m_RemovedComponents:
+    - {fileID: 118, guid: a00000000000000000000000000000f0, type: 3}
+  m_SourcePrefab: {fileID: 100100000, guid: a00000000000000000000000000000f0, type: 3}
 --- !u!1 &1600
 GameObject:
   m_Name: Last

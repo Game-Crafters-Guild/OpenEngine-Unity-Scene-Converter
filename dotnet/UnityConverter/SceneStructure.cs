@@ -9,7 +9,7 @@ namespace GameEngine.UnityConverter;
 internal static class SceneStructure
 {
     public static readonly HashSet<string> kWanted =
-        ["1", "4", "224", "23", "33", "137", "1001", "108", "20", "205", "198", "199", "64", "65", "114", "82", "104", "43", "21", "28"];
+        ["1", "4", "224", "23", "33", "137", "1001", "108", "20", "205", "198", "199", "64", "65", "114", "82", "104", "43", "21", "28", "218"];
     public static readonly Dictionary<string, string> kBuiltinMeshes = new()
     {
         ["10202"] = "Cube",
@@ -337,7 +337,7 @@ internal static class SceneStructure
         // Pass 4: stripped objects/components alias into expanded instance clones.
         foreach (UnityYamlDoc d in docs)
         {
-            if (!d.Stripped || d.ClassId is not ("4" or "1" or "23" or "33" or "108" or "114" or "205")) continue;
+            if (!d.Stripped || d.ClassId is not ("4" or "1" or "23" or "33" or "108" or "114" or "205" or "218")) continue;
             if (d.Data == null) continue;
             string? instAnchor = d.Data.Map("m_PrefabInstance")?.Str("fileID");
             string? corr = d.Data.Map("m_CorrespondingSourceObject")?.Str("fileID");
@@ -439,6 +439,15 @@ internal static class SceneStructure
                         node.UrpShadowTier = double.IsNaN(v) ? null : v;
                     }
                     st.AnchorToNode[d.Anchor] = nid;
+                }
+            }
+            else if (d.ClassId == "218")
+            {
+                SceneNode? node = nid != null ? st.TryGet(nid) : null;
+                if (node != null)
+                {
+                    node.TerrainEnabled = Truthy01(d.Data["m_Enabled"]);
+                    st.AnchorToNode[d.Anchor] = nid!;
                 }
             }
             else if (d.ClassId == "20")
@@ -745,7 +754,7 @@ internal static class SceneStructure
             if (refs.Count == 0 || instance.HasOtherIds) continue;
             foreach (var (anchor, type) in instance.Sub.AnchorTypes)
             {
-                if (type is not ("23" or "33" or "108" or "114")) continue;
+                if (type is not ("23" or "33" or "108" or "114" or "218")) continue;
                 string alias = NestedId(anchor, instanceId);
                 string? sourceNode = instance.Sub.AnchorToNode.GetValueOrDefault(anchor);
                 string? clone = sourceNode != null ? instance.Map.GetValueOrDefault(sourceNode) : null;
@@ -805,6 +814,7 @@ internal static class SceneStructure
             if (type == "1") node.Active = false;
             else if (type is "23" or "33") RemoveMesh(node);
             else if (type == "108") node.Light = null;
+            else if (type == "218") node.TerrainEnabled = null;
         }
     }
 
@@ -1153,6 +1163,12 @@ internal static class SceneStructure
         {
             double tier = AsNum(value, double.NaN);
             if (prop == "m_AdditionalLightsShadowResolutionTier") node.UrpShadowTier = double.IsNaN(tier) ? null : tier;
+            return;
+        }
+        if (type == "218")
+        {
+            // Null when a prefab in between removed the terrain.
+            if (prop == "m_Enabled" && node.TerrainEnabled != null) node.TerrainEnabled = Truthy01(value);
             return;
         }
         switch (prop)

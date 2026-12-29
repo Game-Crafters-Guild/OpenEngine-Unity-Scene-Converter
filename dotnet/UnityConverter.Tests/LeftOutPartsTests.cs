@@ -36,6 +36,7 @@ public class LeftOutPartsTests
         "material.leftOut: Assets/Materials/Rubbish.mat: it holds no material",
         "material.leftOut: BadMaterial: slot 0: Invalid source reference not-a-guid/2100000",
         "material.leftOut: LostMaterial: the package does not have the material a000000000000000000000000000000d",
+            "terrain.leftOut: Ground, LandA, LandB: a terrain is not converted, so its ground is missing, with the trees and details on it, if it has any",
             "prefab.override: PropWithBadOverrides: Invalid material array size 99999 (Assets/Prefabs/Prop.prefab)",
             "prefab.override: PropWithBadOverrides: No object has the id 777, so the change is left out; most likely an earlier version of the file had the object (Assets/Prefabs/Prop.prefab)",
             "prefab.override: PropWithBadOverrides: Unresolved LODGroup override 777 (Assets/Prefabs/Prop.prefab)",

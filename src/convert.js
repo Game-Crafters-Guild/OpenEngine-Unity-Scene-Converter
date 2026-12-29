@@ -13,10 +13,7 @@
 //         quaternions (x,y,z,w); FBX metas all use useFileScale=1
 //         globalScale=1 so no unit conversion is applied).
 //
-// Skipped in v1 (counted, logged): skinned meshes / characters, lights,
-// cameras, particles, colliders, MonoBehaviours, inactive subtrees,
-// material overrides. Multi-submesh FBX render submesh 0 only (meshId
-// omitted) — see README.
+// What is skipped: see Limitations in README.md.
 //
 // Usage:
 //   unity-scene-convert --pkg <extracted-pkg-dir> --scene <scene path suffix|guid>
@@ -162,7 +159,7 @@ function loadAssetDb(file) {
 }
 
 // --------------------------------------------- unity file structures -------
-const WANTED = new Set(['1', '4', '224', '23', '33', '137', '1001', '108', '20', '205', '198', '199', '64', '65', '114', '82', '104', '43', '21', '28']);
+const WANTED = new Set(['1', '4', '224', '23', '33', '137', '1001', '108', '20', '205', '198', '199', '64', '65', '114', '82', '104', '43', '21', '28', '218']);
 const BUILTIN_MESHES = { '10202': 'Cube', '10207': 'Sphere', '10208': 'Capsule', '10209': 'Plane' };
 const PLANE_SIZE = 10; // units of the source plane along X and Z; the engine's plane is 1 x 1
 const UNSUPPORTED_BUILTIN_MESHES = { '10206': 'Cylinder', '10210': 'Quad' };
@@ -331,6 +328,7 @@ function makeNode(name) {
         skinned: false, nonStaticFbx: false,
         light: null,          // {type:'directional'|'point', color, intensity, range, shadows, enabled}
         urpShadowTier: null,  // UniversalAdditionalLightData tier (0/1/2 = low/med/high), if present
+        terrainEnabled: null, // null for an object without a terrain; a terrain is not converted, only reported
         problems: [],         // [{kind, reason}]: what this object goes without, reported when it is in the scene
         order: 0,
     });
@@ -1225,7 +1223,7 @@ function buildFileStructure(ctx, unityGuid, stack) {
 
     // Pass 4: stripped objects/components alias into expanded instance clones.
     for (const d of docs) {
-        if (!d.stripped || !['4', '1', '23', '33', '108', '114', '205'].includes(d.classId)) continue;
+        if (!d.stripped || !['4', '1', '23', '33', '108', '114', '205', '218'].includes(d.classId)) continue;
         if (!d.data) continue;
         const instAnchor = d.data.m_PrefabInstance && d.data.m_PrefabInstance.fileID;
         const corr = d.data.m_CorrespondingSourceObject && d.data.m_CorrespondingSourceObject.fileID;
@@ -1306,6 +1304,13 @@ function buildFileStructure(ctx, unityGuid, stack) {
             if (tier !== undefined && nid) {
                 const node = st.nodes.get(nid);
                 if (node) node.urpShadowTier = asNum(tier, null);
+                st.anchorToNode.set(d.anchor, nid);
+            }
+        }
+        else if (d.classId === '218') {
+            const node = st.nodes.get(nid);
+            if (node) {
+                node.terrainEnabled = truthy01(d.data.m_Enabled);
                 st.anchorToNode.set(d.anchor, nid);
             }
         }
@@ -1545,7 +1550,7 @@ function indexNestedComponentAliases(st, docs, leaveOut) {
             || !isFileId(d.data.m_CorrespondingSourceObject.fileID) || nestedId(d.data.m_CorrespondingSourceObject.fileID, instanceId) !== d.anchor);
         if (!refs || inst.hasOtherIds) continue;
         for (const [anchor, type] of inst.sub.anchorTypes) {
-            if (!['23', '33', '108', '114'].includes(type)) continue;
+            if (!['23', '33', '108', '114', '218'].includes(type)) continue;
             const alias = nestedId(anchor, instanceId), clone = inst.map.get(inst.sub.anchorToNode.get(anchor));
             if (!clone) continue;
             if (isAmbiguous(alias, type, anchor, instanceId, inst.sourceGuid) || (st.anchorToNode.get(alias) ?? clone) !== clone) {
@@ -1597,6 +1602,7 @@ function applyRemovals(st, sub, map, groupClones, mod, instanceId, leaveOverride
         if (type === '1') node.active = false;
         else if (type === '23' || type === '33') removeMesh(node);
         else if (type === '108') node.light = null;
+        else if (type === '218') node.terrainEnabled = null;
     }
 }
 
@@ -1873,6 +1879,11 @@ function applyModification(node, prop, value, type) {
         if (prop === 'm_AdditionalLightsShadowResolutionTier') node.urpShadowTier = asNum(value, null);
         return;
     }
+    if (type === '218') {
+        // Null when a prefab in between removed the terrain.
+        if (prop === 'm_Enabled' && node.terrainEnabled !== null) node.terrainEnabled = truthy01(value);
+        return;
+    }
     switch (prop) {
         case 'm_LocalPosition.x': node.pos[0] = asNum(value, node.pos[0]); break;
         case 'm_LocalPosition.y': node.pos[1] = asNum(value, node.pos[1]); break;
@@ -2115,6 +2126,7 @@ function emitScene(ctx, st, sceneName) {
         const n = st.nodes.get(nid);
         if (!n.active) return;
         for (const { kind, reason } of n.problems) noteLeftOut(kind, objectPath(st, nid), reason);
+        if (n.terrainEnabled) noteLeftOut('terrain.leftOut', objectPath(st, nid), 'a terrain is not converted, so its ground is missing, with the trees and details on it, if it has any');
         n.children.forEach(reportProblems);
     };
     st.rootIds.forEach(reportProblems);
