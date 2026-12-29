@@ -5,12 +5,19 @@ internal sealed record UnityObjectReference(string Guid, string? FileId, bool Em
 
 internal sealed class LightInfo
 {
-    public required string Type; // "directional" | "point"
+    public required string? Type; // "directional" | "point"; null for a type without a counterpart
     public double[] Color = [1, 1, 1];
     public double Intensity = 1;
     public double Range = 10;
     public bool Shadows;
     public bool Enabled;
+
+    public LightInfo Clone()
+    {
+        var c = (LightInfo)MemberwiseClone();
+        c.Color = [.. Color];
+        return c;
+    }
 }
 
 /// One scene-graph node — port of convert.js makeNode()/cloneNode(). The
@@ -72,7 +79,7 @@ internal sealed class SceneNode
             RendererEnabled = RendererEnabled,
             Skinned = Skinned,
             NonStaticFbx = NonStaticFbx,
-            Light = Light,
+            Light = Light?.Clone(),
             UrpShadowTier = UrpShadowTier,
             Problems = [.. Problems],
             Order = Order,

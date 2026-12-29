@@ -221,9 +221,9 @@ reference illuminance:
   recursively.
 - Expands `PrefabInstance` docs by cloning the source prefab's node tree and
   applying `m_Modification.m_Modifications` (TRS / name / active / renderer
-  flags / mesh / materials) and the objects and meshes that the instance
-  removes. Synty "variant" prefabs that wrap an FBX model prefab become a
-  single mesh node.
+  flags / mesh / materials / the values of a light) and the objects, meshes and
+  lights that the instance removes. Synty "variant" prefabs that wrap an FBX
+  model prefab become a single mesh node.
 - A change of an instance finds its object in the prefab, in a prefab nested in
   it (the id of a nested object is computed, so no file has to list it), and at
   the root of a model. The parts below that root have ids that only the import
@@ -541,7 +541,7 @@ engine tree it always runs.
 ```
 npm test    # golden guard tests (transform convention, ambient colour space,
             # sky pipeline, colour grading, drop reporting, shader refresh,
-            # left-out parts)
+            # left-out parts, lights of prefab instances)
 ```
 
 Tests build synthetic Unity fixtures at runtime, and the numbers that they

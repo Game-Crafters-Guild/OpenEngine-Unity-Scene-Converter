@@ -335,7 +335,7 @@ function makeNode(name) {
 
 function cloneNode(n) {
     const c = { ...n, meshRef: n.meshRef && { ...n.meshRef }, pos: [...n.pos], rot: [...n.rot], scale: [...n.scale], materialRefs: n.materialRefs.map(ref => ref && { ...ref }),
-        problems: [...n.problems], children: [] };
+        light: n.light && { ...n.light, color: [...n.light.color] }, problems: [...n.problems], children: [] };
     delete c.matGuids;
     materialGuidView(c);
     c.id = 'n' + (++nodeCounter);
@@ -376,6 +376,14 @@ function removeMesh(node) {
     node.meshRef = null;
     node.meshPrimitive = null;
     node.problems = node.problems.filter(p => p.kind !== 'mesh.leftOut');
+}
+
+// Unity's LightType: 0 spot, 1 directional, 2 point, 3 area, 4 disc. A light of another type has no counterpart yet.
+// A future spot branch must route its transform through emitDirectionalQuat (world rotation as it is): a spot shines
+// along +Z in both engines.
+function lightType(raw) {
+    const type = String(raw ?? '1');
+    return type === '1' ? 'directional' : type === '2' ? 'point' : null;
 }
 
 function materialReference(node, reference, slot, st) {
@@ -1214,7 +1222,7 @@ function buildFileStructure(ctx, unityGuid, stack) {
 
     // Pass 4: stripped objects/components alias into expanded instance clones.
     for (const d of docs) {
-        if (!d.stripped || !['4', '1', '23', '33', '205'].includes(d.classId)) continue;
+        if (!d.stripped || !['4', '1', '23', '33', '108', '114', '205'].includes(d.classId)) continue;
         if (!d.data) continue;
         const instAnchor = d.data.m_PrefabInstance && d.data.m_PrefabInstance.fileID;
         const corr = d.data.m_CorrespondingSourceObject && d.data.m_CorrespondingSourceObject.fileID;
@@ -1269,27 +1277,23 @@ function buildFileStructure(ctx, unityGuid, stack) {
             if (nid) st.anchorToNode.set(d.anchor, nid);
             stats.skippedSkinned++;
         } else if (d.classId === '108') {
-            // Unity LightType: 0=Spot 1=Directional 2=Point 3=Area 4=Disc.
-            // v1 converts directional (sun) + point (torches); spot/area counted as skipped.
-            // A future spot branch must route its transform through
-            // emitDirectionalQuat (world rotation as-is). A spot shines along
-            // +Z; engine extraction reads +Z. Same as Unity.
-            const uType = String(d.data.m_Type ?? '1');
+            const type = lightType(d.data.m_Type);
             const node = nid && st.nodes.get(nid);
-            if (node && (uType === '1' || uType === '2')) {
+            if (type && node) stats.convertedLights++;
+            else stats.skippedLights++;
+            // A light of another type keeps its values: an instance can change the type.
+            if (node) {
                 const col = d.data.m_Color || {};
                 const shadowType = d.data.m_Shadows && d.data.m_Shadows.m_Type;
                 node.light = {
-                    type: uType === '1' ? 'directional' : 'point',
+                    type,
                     color: [asNum(col.r, 1), asNum(col.g, 1), asNum(col.b, 1)],
                     intensity: asNum(d.data.m_Intensity, 1),
                     range: asNum(d.data.m_Range, 10),
                     shadows: truthy01(shadowType),
                     enabled: truthy01(d.data.m_Enabled),
                 };
-                stats.convertedLights++;
-            } else {
-                stats.skippedLights++;
+                st.anchorToNode.set(d.anchor, nid);
             }
         } else if (d.classId === '114') {
             // UniversalAdditionalLightData (identified by its tier field): the
@@ -1299,6 +1303,7 @@ function buildFileStructure(ctx, unityGuid, stack) {
             if (tier !== undefined && nid) {
                 const node = st.nodes.get(nid);
                 if (node) node.urpShadowTier = asNum(tier, null);
+                st.anchorToNode.set(d.anchor, nid);
             }
         }
         else if (d.classId === '20') stats.skippedCameras++;
@@ -1472,7 +1477,7 @@ function indexNestedComponentAliases(st, docs, leaveOut) {
             || !isFileId(d.data.m_CorrespondingSourceObject.fileID) || nestedId(d.data.m_CorrespondingSourceObject.fileID, instanceId) !== d.anchor);
         if (!refs || inst.hasOtherIds) continue;
         for (const [anchor, type] of inst.sub.anchorTypes) {
-            if (type !== '23' && type !== '33') continue;
+            if (!['23', '33', '108', '114'].includes(type)) continue;
             const alias = nestedId(anchor, instanceId), clone = inst.map.get(inst.sub.anchorToNode.get(anchor));
             if (!clone) continue;
             if (isAmbiguous(alias, type, anchor, instanceId, inst.sourceGuid) || (st.anchorToNode.get(alias) ?? clone) !== clone) {
@@ -1521,6 +1526,7 @@ function applyRemovals(st, sub, map, mod, instanceId, leaveOverrideOut) {
         if (!node) continue;
         if (type === '1') node.active = false;
         else if (type === '23' || type === '33') removeMesh(node);
+        else if (type === '108') node.light = null;
     }
 }
 
@@ -1726,7 +1732,7 @@ function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
             leaveOverrideOut(`Invalid override target ${target}`);
             continue;
         }
-        const { nodeId, removed } = targetOf(sub, target);
+        const { nodeId, type, removed } = targetOf(sub, target);
         if (removed) continue;
         let node = nodeId ? st.nodes.get(map.get(nodeId)) : null;
         if (!node && isComponentWithoutNode(sub, target)) continue;
@@ -1751,7 +1757,7 @@ function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
             if (!isKnownRoot) stats.modTargetFallbacks++;
             node = rootClone;
         }
-        for (const m of mods) applyModification(node, m.propertyPath, m.value);
+        for (const m of mods) applyModification(node, m.propertyPath, m.value, type);
     }
     applyRemovals(st, sub, map, mod, doc.anchor, leaveOverrideOut);
 
@@ -1760,7 +1766,31 @@ function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
     st.instanceClones.set(doc.anchor, { sub, map, groupClones: groupState.clones, rootCloneId, sourceGuid: srcGuid });
 }
 
-function applyModification(node, prop, value) {
+function applyLightModification(light, prop, value) {
+    switch (prop) {
+        case 'm_Enabled': light.enabled = truthy01(value); break;
+        case 'm_Type': light.type = lightType(value); break;
+        case 'm_Intensity': light.intensity = asNum(value, light.intensity); break;
+        case 'm_Range': light.range = asNum(value, light.range); break;
+        case 'm_Color.r': light.color[0] = asNum(value, light.color[0]); break;
+        case 'm_Color.g': light.color[1] = asNum(value, light.color[1]); break;
+        case 'm_Color.b': light.color[2] = asNum(value, light.color[2]); break;
+        case 'm_Shadows.m_Type': light.shadows = truthy01(value); break;
+        default: break; // cookie, flare, culling mask, baking, ... have no counterpart
+    }
+}
+
+// `type` is the class of the component that the change names; undefined when no file lists it.
+function applyModification(node, prop, value, type) {
+    if (type === '108') {
+        // Null when a prefab in between removed the light.
+        if (node.light) applyLightModification(node.light, prop, value);
+        return;
+    }
+    if (type === '114') {
+        if (prop === 'm_AdditionalLightsShadowResolutionTier') node.urpShadowTier = asNum(value, null);
+        return;
+    }
     switch (prop) {
         case 'm_LocalPosition.x': node.pos[0] = asNum(value, node.pos[0]); break;
         case 'm_LocalPosition.y': node.pos[1] = asNum(value, node.pos[1]); break;
@@ -2019,7 +2049,7 @@ function emitScene(ctx, st, sceneName) {
             countSubtreeSkips(nid);
             k = false;
         } else {
-            k = isMeshNode(n) || !!n.light || n.children.some(keep);
+            k = isMeshNode(n) || !!n.light?.type || n.children.some(keep);
             if (n.meshRef?.guid && n.skinned) { /* counted at parse */ }
             if (n.meshRef?.guid && n.nonStaticFbx && !n.skinned) stats.skippedNonStaticFbx++;
         }
@@ -2148,7 +2178,7 @@ function emitScene(ctx, st, sceneName) {
                 emitted.unresolvedFbxStems.add(stem);
             }
         }
-        if (n.light) {
+        if (n.light?.type) {
             // Engine LightType: 0=Directional 1=Point. The engine is physical-by-
             // default (sky/exposure anchored around a ~100k-lux sun): directional
             // lights map to Lux (illuminance), point/spot lights to Candela

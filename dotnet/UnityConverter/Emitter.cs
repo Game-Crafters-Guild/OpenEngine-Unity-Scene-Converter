@@ -357,7 +357,7 @@ internal static class Emitter
             }
             else
             {
-                k = IsMeshNode(n) || n.Light != null || n.Children.Any(Keep);
+                k = IsMeshNode(n) || n.Light?.Type != null || n.Children.Any(Keep);
                 if (n.MeshRef != null && n.Skinned)
                 {
                     // counted at parse
@@ -510,7 +510,7 @@ internal static class Emitter
                     emitted.UnresolvedFbxStems.Add(stem);
                 }
             }
-            if (n.Light != null)
+            if (n.Light?.Type != null)
             {
                 bool isDir = n.Light.Type == "directional";
                 output.Add($"Light.type = {(isDir ? 0 : 1)}");
