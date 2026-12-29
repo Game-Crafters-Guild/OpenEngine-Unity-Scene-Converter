@@ -230,7 +230,9 @@ reference illuminance:
   settings of an older model list: there a part takes changes of its renderer and
   its mesh, and of its name and whether it is on when no part is below it. Every
   other change of a part is left out and named.
-- Unity builtin meshes map to engine primitives (Cube/Sphere/Capsule/Plane).
+- Unity builtin meshes map to engine primitives (Cube/Sphere/Capsule/Plane). A
+  builtin plane is 10 x 10 units and the engine's is 1 x 1: the scale of the
+  object has the factor, or an entity `[plane]` when objects are below it.
   The engine has no cylinder and no quad: an object with one of them is left out.
 
 ### Parts that cannot be converted

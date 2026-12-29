@@ -163,6 +163,7 @@ function loadAssetDb(file) {
 // --------------------------------------------- unity file structures -------
 const WANTED = new Set(['1', '4', '224', '23', '33', '137', '1001', '108', '20', '205', '198', '199', '64', '65', '114', '82', '104', '43', '21', '28']);
 const BUILTIN_MESHES = { '10202': 'Cube', '10207': 'Sphere', '10208': 'Capsule', '10209': 'Plane' };
+const PLANE_SIZE = 10; // units of the source plane along X and Z; the engine's plane is 1 x 1
 const UNSUPPORTED_BUILTIN_MESHES = { '10206': 'Cylinder', '10210': 'Quad' };
 // Unity ships default meshes in two builtin bundles; their guids are fixed.
 const BUILTIN_GUIDS = new Set(['0000000000000000e000000000000000', '0000000000000000f000000000000000']);
@@ -2125,6 +2126,9 @@ function emitScene(ctx, st, sceneName) {
             rot = emitDirectionalQuat(w.rot);
             parentAttr = '';
         }
+        // The size of a plane goes into the scale of its object, or into an entity of its own when objects are below it.
+        const isPlaneApart = n.meshPrimitive === 'Plane' && n.children.some(keep);
+        if (n.meshPrimitive === 'Plane' && !isPlaneApart) scale = [scale[0] * PLANE_SIZE, scale[1], scale[2] * PLANE_SIZE];
         out.push(`[entity id="${eid}"${parentAttr}]`);
         out.push(`Name.value = "${sanitizeName(n.name || 'Unnamed')}"`);
         out.push(`Transform.position = ${fmt3(pos)}`);
@@ -2134,11 +2138,14 @@ function emitScene(ctx, st, sceneName) {
         emitted.entities++;
         let wasMesh = false;
         let meshRef = null, meshBase = null; // set when a multi-material node needs sibling parts
-        if (n.meshPrimitive) {
+        const emitPrimitive = () => {
             out.push(`MeshRenderer.meshPrimitive = ${n.meshPrimitive}`);
             emitMaterialRef(n, 0);
             emitMeshCommon(n);
-            wasMesh = true;
+        };
+        if (n.meshPrimitive) {
+            if (!isPlaneApart) emitPrimitive();
+            wasMesh = !isPlaneApart;
         } else if (isMeshNode(n)) {
             emitted.uniqueFbx.add(n.meshRef?.guid);
             const ref = meshAssetOrLeaveOut(ctx, n.meshRef, objectPath(st, nid));
@@ -2252,6 +2259,17 @@ function emitScene(ctx, st, sceneName) {
         }
         if (wasMesh) emitted.meshEntities++; else emitted.groupEntities++;
         out.push('');
+        if (isPlaneApart) {
+            out.push(`[entity id="e_${++idCounter}" parent="${eid}"]`);
+            out.push(`Name.value = "${sanitizeName(n.name || 'Unnamed')} [plane]"`);
+            out.push(`Transform.position = (0, 0, 0)`);
+            out.push(`Transform.rotation = (0, 0, 0, 1)`);
+            out.push(`Transform.scale = (${PLANE_SIZE}, 1, ${PLANE_SIZE})`);
+            emitPrimitive();
+            out.push('');
+            emitted.entities++;
+            emitted.meshEntities++;
+        }
         // Sibling entities for the remaining material parts of a multi-material
         // mesh (parts 1..N-1). They parent to this entity with an identity local
         // transform (co-located) and inherit its render flags; each binds one
