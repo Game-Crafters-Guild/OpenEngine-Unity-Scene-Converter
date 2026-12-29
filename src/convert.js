@@ -2110,8 +2110,6 @@ function emitScene(ctx, st, sceneName) {
 
     // keep = has a (convertible) mesh or light, or any descendant kept.
     const keepCache = new Map();
-    for (const group of st.lodGroups || [])
-        noteDropped('lodGroup.runtimeSelection', `${group.source.guid}/${group.source.fileID}: source records retained; renderer-group selection is unsupported${group.unsupportedOverrides.length ? '; effective LOD overrides are unresolved' : ''}`, ctx.verbose);
     // An object that is switched off is not in the scene, so nothing is missing there.
     const reportProblems = (nid) => {
         const n = st.nodes.get(nid);

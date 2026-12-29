@@ -324,8 +324,6 @@ internal static class Emitter
         var emitted = new EmittedCounts();
 
         var keepCache = new Dictionary<string, bool>();
-        foreach (LodSourceGroup group in st.LodGroups)
-            G.NoteDropped("lodGroup.runtimeSelection", $"{group.Source.Guid}/{group.Source.FileId}: source records retained; renderer-group selection is unsupported{(group.UnsupportedOverrides.Count > 0 ? "; effective LOD overrides are unresolved" : "")}", ctx.Verbose);
         // An object that is switched off is not in the scene, so nothing is missing there.
         void ReportProblems(string nid)
         {

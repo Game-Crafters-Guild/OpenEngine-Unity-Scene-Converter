@@ -257,7 +257,7 @@ converts everything else, and names the part in the report at the end (and in
 | `lodGroup.leftOut` | The record of the LOD group; its meshes are converted |
 | `lodGroup.levelMaterial` | The material of a later level of the object, for example of a card far away: the engine draws all levels of a mesh with the material of the first one |
 | `prefab.leftOut` | The whole instance: its prefab is missing, not readable, empty, or contains itself |
-| `prefab.override` | One change of the instance, because the converter has no object for it; the prefab's own value stays. Most likely nothing, when the line says that no object has the id |
+| `prefab.override` | One change of the instance, because the converter has no object for it or cannot apply it; the prefab's own value stays. Most likely nothing, when the line says that no object has the id |
 | `prefab.reference` | One entry of the file that names two objects or a foreign prefab, and the first one stays; or the parent of an object that is above itself |
 | `volume.leftOut` | The volume profile, because it is missing or not readable |
 
