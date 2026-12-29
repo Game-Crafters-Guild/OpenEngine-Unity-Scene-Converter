@@ -148,6 +148,7 @@ function cloneGroups(st, sub, map, instanceId, modifications) {
             propertyPath, value: mod.value ?? null,
             objectReference: mod.objectReference ? structuredClone(mod.objectReference) : null,
         });
+        if (kMembersRe.test(propertyPath)) problems.push('A change of the members of a LOD group, or of its on/off state, so all its levels are in the scene');
         handled.add(mod);
     }
     return { clones, handled, problems };

@@ -41,7 +41,7 @@ public class LeftOutPartsTests
             "prefab.override: PropWithBadOverrides: Unresolved LODGroup override 777 (Assets/Prefabs/Prop.prefab)",
             "prefab.override: PropWithRemovals: No object has the id 888, so the change is left out; most likely an earlier version of the file had the object (Assets/Prefabs/Prop.prefab)",
         "texture.leftOut: a000000000000000000000000000000e: the package does not have it",
-        ], scene.Report.Where(line => !line.StartsWith("lodGroup.runtimeSelection", StringComparison.Ordinal)));
+        ], scene.Report);
     }
 
     [Fact]

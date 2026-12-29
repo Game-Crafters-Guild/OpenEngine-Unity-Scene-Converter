@@ -19,7 +19,7 @@ test('the scene converts to its end, with every part that is fine', () => {
 });
 
 test('the report names each part that is left out, with its path and the reason', () => {
-    assert.deepEqual(report.filter(line => !line.startsWith('lodGroup.runtimeSelection')), [
+    assert.deepEqual(report, [
         'prefab.reference: Assets/Scenes/LeftOutParts.unity: Duplicate Unity document identity 1000',
         'prefab.reference: Assets/Scenes/LeftOutParts.unity: Duplicate Unity document identity 1001',
         'prefab.reference: Assets/Scenes/LeftOutParts.unity: The object CircleA is above itself, so it has no parent now',

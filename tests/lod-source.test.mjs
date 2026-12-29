@@ -43,6 +43,7 @@ test('nested clones remap members, retain instance scopes, project effective mat
     assert.deepEqual(a.instancePath,[{guid:G.scene,fileID:'2000'},{guid:G.wrapper,fileID:'1000'}]);
     assert.equal(a.effectiveSourceKnown,false); assert.equal(b.effectiveSourceKnown,true);
     assert.equal(a.unsupportedOverrides[0].propertyPath,'m_Enabled');
+    assert.equal(problems(st),'prefab.override: A change of the members of a LOD group, or of its on/off state, so all its levels are in the scene (Assets/Wrapper.prefab)');
     assert.equal(a.enabled,true); // original source, explicitly marked ineffective
     assert.equal(st.nodes.get(a.ownerNodeId).rendererEnabled,true); // no wrong renderer write
     assert.equal(a.levels[1].renderers[0].materialRefs[1].fileID,'2100099');
