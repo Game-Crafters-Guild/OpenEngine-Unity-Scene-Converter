@@ -703,7 +703,7 @@ export function buildCorpus(root) {
             ],
             'bloom-vignette': [
                 bloomDoc({ threshold: 0.8, intensity: 0.6, scatter: 0.5, tint: '{r: 1, g: 0.5, b: 0.5, a: 1}' }),
-                vignetteDoc({ intensity: 0.2, smoothness: 0.2, rounded: 1 }),
+                vignetteDoc({ intensity: 0.2, smoothness: 0.2, rounded: 1, color: '{r: 0.25, g: 0.1, b: 0, a: 1}' }),
             ],
             none: [colAdjDoc({})],
         };

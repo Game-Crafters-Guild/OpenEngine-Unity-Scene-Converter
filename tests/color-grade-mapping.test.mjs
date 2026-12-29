@@ -268,6 +268,22 @@ test('WhiteBalance maps to ColorGradeEffect temperature/tint (URP -100..100 carr
     });
 });
 
+test('Vignette color is one linear color of the engine, and black is not written', () => {
+    const vignetteDoc = (color) => ['  m_Name: Vignette', '  active: 1',
+        '  color:', '    m_OverrideState: 1', `    m_Value: ${color}`,
+        '  intensity:', '    m_OverrideState: 1', '    m_Value: 0.4'];
+    withTmp((tmp) => {
+        const { scene } = runConvert(tmp, [vignetteDoc('{r: 0.25, g: 0.1, b: 0, a: 1}')]);
+        assert.match(scene, /^VignetteEffect\.color = \(0\.25, 0\.1, 0, 1\)$/m);
+        assert.doesNotMatch(scene, /VignetteEffect\.color[RGB]/);
+    });
+    withTmp((tmp) => {
+        const { scene } = runConvert(tmp, [vignetteDoc('{r: 0, g: 0, b: 0, a: 1}')]);
+        assert.match(scene, /^VignetteEffect\.intensity = 0\.4$/m);
+        assert.doesNotMatch(scene, /VignetteEffect\.color/);
+    });
+});
+
 test('neutral WhiteBalance (explicit zeros) emits no grade block at all', () => {
     withTmp((tmp) => {
         const wbDoc = ['  m_Name: WhiteBalance', '  active: 1',
