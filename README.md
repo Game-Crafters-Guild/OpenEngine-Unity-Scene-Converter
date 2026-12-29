@@ -259,6 +259,7 @@ converts everything else, and names the part in the report at the end (and in
 | `prefab.leftOut` | The whole instance: its prefab is missing, not readable, empty, or contains itself |
 | `prefab.override` | One change of the instance, because the converter has no object for it or cannot apply it; the prefab's own value stays. Most likely nothing, when the line says that no object has the id |
 | `prefab.reference` | One entry of the file that names two objects or a foreign prefab, and the first one stays; or the parent of an object that is above itself |
+| `terrain.leftOut` | The terrain: its ground, with the trees and details on it. The other objects are converted |
 | `volume.leftOut` | The volume profile, because it is missing or not readable |
 
 Parts with the same reason share a line, which names the first five and counts
