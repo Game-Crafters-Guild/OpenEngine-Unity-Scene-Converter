@@ -37,8 +37,9 @@ public class FoliageAndFadesTests
     }
 
     [Fact]
-    public void ADenseSurfaceWithALongFadeIsSwitchedOffAndNamed()
+    public void ADenseSurfaceWithALongFadeIsHiddenAndNamed()
     {
+        Assert.All(["Glow", "Haze", "Pane", "Smoke"], name => Assert.Contains("meshPrimitive = Cube", m_Scene.Entities[name]));
         Assert.Equal(["Fog", "StockFog"], m_Scene.Entities.Where(entity => entity.Value.Contains("MeshRenderer.enabled = false")).Select(entity => entity.Key));
         Assert.Equal(["mesh.hidden: Fog: Assets/Materials/Fog.mat: the surface fades over 25 m", "mesh.hidden: StockFog: Assets/Materials/StockFog.mat: the surface fades over 30 m"],
             m_Scene.Report.Where(line => line.StartsWith("mesh.", StringComparison.Ordinal)).Select(line => line[..line.IndexOf(" in front", StringComparison.Ordinal)]));

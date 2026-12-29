@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  m_Name: Smoke
+  m_Shader: {fileID: 4800000, guid: f0000000000000000000000000000041, type: 3}
+  m_ValidKeywords:
+  - _SURFACE_TYPE_TRANSPARENT
+  m_InvalidKeywords: []
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    m_Ints: []
+    m_Floats:
+    - _Surface: 1
+    - _SoftParticlesEnabled: 1
+    - _SoftParticlesNearFadeDistance: 0
+    - _SoftParticlesFarFadeDistance: 20
+    m_Colors:
+    - _BaseColor: {r: 1, g: 1, b: 1, a: 0.8}

@@ -3266,13 +3266,16 @@ function linearizeUnityTint(rgba) {
 
 // A surface that fades out in front of other objects over a long distance is a veil. Without the fade it is a wall. Over
 // a short distance (a glow, a flame) only a soft edge is lost. Returns the distance in meters when it is long, or 0.
-// The `Soft_Distance` of a graph is 1 / meters; the stock particle shaders have a near and a far distance.
+// The `Soft_Distance` of a graph is 1 / meters; the stock particle shaders have a near and a far distance, and a keyword.
+// A material keeps the values of its former shaders, so the values alone do not show a fade: without the keyword the
+// stock ones do not count, and no value counts for the stock Lit shader, which has no fade.
 const kLongFade = 5, kWallOpacity = 0.5;
-function longFade(info) {
-    const f = info.floats;
+function longFade(info, cls) {
+    if (cls.urpLit) return 0;
+    const f = info.floats, hasStockFade = info.keywords.has('_SOFTPARTICLES_ON') || info.keywords.has('_FADING_ON');
     let distance = 0;
     if (f._Enable_Soft_Particles !== undefined) distance = f._Enable_Soft_Particles === 1 && f._Soft_Distance > 0 ? 1 / f._Soft_Distance : 0;
-    else if (f._SoftParticlesEnabled === 1) distance = (f._SoftParticlesFarFadeDistance ?? 0) - (f._SoftParticlesNearFadeDistance ?? 0);
+    else if (f._SoftParticlesEnabled === 1 && hasStockFade) distance = (f._SoftParticlesFarFadeDistance ?? 0) - (f._SoftParticlesNearFadeDistance ?? 0);
     return distance > kLongFade ? Math.round(distance) : 0;
 }
 
@@ -3780,8 +3783,6 @@ function buildWaterDoc(ctx, info, materialName) {
     return { doc, needsFidelity: true };
 }
 
-// Build a FALLS churn-FX MaterialDocument from a Synty Waterfall .mat (GUID 87c14512) — the
-// white/cyan churn ribbons at the falls' lips (WaterFall_Top_FX).
 // Build the material of a foliage shader that keeps leaf and wood apart (foliage.glsl). A property that the material does
 // not list has the default of the shader. The noise of the source has three octaves; the surface has the strongest one,
 // with one cell for 8 / frequency meters.
@@ -3850,6 +3851,8 @@ function buildFoliageDoc(ctx, info, materialName) {
     return { doc, needsFidelity: true };
 }
 
+// Build a FALLS churn-FX MaterialDocument from a Synty Waterfall .mat (GUID 87c14512) — the
+// white/cyan churn ribbons at the falls' lips (WaterFall_Top_FX).
 // The graph is an emission-driven transparent FX surface (waterfall_fx.glsl carries the decoded
 // node math); the previous routing degraded it to standard_pbr, which scraped stale legacy
 // floats into an invisible material (green _Color tint, opacity 0, alphaMode Blend).
@@ -3963,9 +3966,9 @@ function resolveMaterial(ctx, unityMatGuid) {
                 : cls.surface === 'foliage'
                 ? buildFoliageDoc(ctx, info, name)
                 : buildMaterialDoc(ctx, info, name, cls);
-            const lostFade = doc.alphaMode === 'Blend' && doc.properties.opacity > kWallOpacity ? longFade(info) : 0;
+            const lostFade = doc.alphaMode === 'Blend' && doc.properties.opacity > kWallOpacity ? longFade(info, cls) : 0;
             if (lostFade)
-                ctx.matHide.set(unityMatGuid, `${ctx.pkg.get(unityMatGuid).assetPath}: the surface fades over ${lostFade} m in front of other objects. The converter cannot write this fade, and without it the surface is a wall, so the object is switched off`);
+                ctx.matHide.set(unityMatGuid, `${ctx.pkg.get(unityMatGuid).assetPath}: the surface fades over ${lostFade} m in front of other objects. The converter cannot write this fade, and without it the surface is a wall, so its renderer is off`);
             if (needsFidelity) {
                 const base = sanitizeFileName(name) + '__' + unityMatGuid.slice(0, 8);
                 const rel = kMatOutRel + '/' + base + '.material';

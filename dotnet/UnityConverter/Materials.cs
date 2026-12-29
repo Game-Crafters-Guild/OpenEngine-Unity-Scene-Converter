@@ -443,14 +443,18 @@ internal static class Materials
 
     // A surface that fades out in front of other objects over a long distance is a veil. Without the fade it is a wall.
     // Over a short distance (a glow, a flame) only a soft edge is lost. Returns the distance in meters when it is long, or 0.
-    // The `Soft_Distance` of a graph is 1 / meters; the stock particle shaders have a near and a far distance.
+    // The `Soft_Distance` of a graph is 1 / meters; the stock particle shaders have a near and a far distance, and a
+    // keyword. A material keeps the values of its former shaders, so the values alone do not show a fade: without the
+    // keyword the stock ones do not count, and no value counts for the stock Lit shader, which has no fade.
     private const double kLongFade = 5, kWallOpacity = 0.5;
-    public static double LongFade(UnityMatInfo info)
+    private static double LongFade(UnityMatInfo info, MatClass cls)
     {
+        if (cls.UrpLit) return 0;
+        bool hasStockFade = info.Keywords.Contains("_SOFTPARTICLES_ON") || info.Keywords.Contains("_FADING_ON");
         double distance = 0;
         if (info.Float("_Enable_Soft_Particles") is double isSoft)
             distance = isSoft == 1 && info.Float("_Soft_Distance") is double perMeter and > 0 ? 1 / perMeter : 0;
-        else if (info.Float("_SoftParticlesEnabled") == 1)
+        else if (info.Float("_SoftParticlesEnabled") == 1 && hasStockFade)
             distance = (info.Float("_SoftParticlesFarFadeDistance") ?? 0) - (info.Float("_SoftParticlesNearFadeDistance") ?? 0);
         return distance > kLongFade ? Js.MathRound(distance) : 0;
     }
@@ -1109,9 +1113,9 @@ internal static class Materials
                     : cls.Surface == "foliage"
                     ? BuildFoliageDoc(ctx, info, name)
                     : BuildMaterialDoc(ctx, info, name, cls);
-                double lostFade = built.Doc["alphaMode"] is "Blend" && built.Doc["properties"] is JsonObj p && p["opacity"] is > kWallOpacity ? LongFade(info) : 0;
+                double lostFade = built.Doc["alphaMode"] is "Blend" && built.Doc["properties"] is JsonObj p && p["opacity"] is > kWallOpacity ? LongFade(info, cls) : 0;
                 if (lostFade > 0)
-                    ctx.MatHide[unityMatGuid] = $"{ctx.PkgGet(unityMatGuid)!.AssetPath}: the surface fades over {lostFade} m in front of other objects. The converter cannot write this fade, and without it the surface is a wall, so the object is switched off";
+                    ctx.MatHide[unityMatGuid] = $"{ctx.PkgGet(unityMatGuid)!.AssetPath}: the surface fades over {lostFade} m in front of other objects. The converter cannot write this fade, and without it the surface is a wall, so its renderer is off";
                 if (built.NeedsFidelity)
                 {
                     string baseName = SanitizeFileName(name) + "__" + unityMatGuid[..8];

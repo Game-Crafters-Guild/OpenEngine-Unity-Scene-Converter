@@ -37,9 +37,11 @@ test('without the noise the texture gives the color, and a flat color goes witho
     assert.ok(report.includes('material: Foliage Shrub: the emission is not converted'));
 });
 
-test('a dense surface with a long fade is switched off and named, any other is shown', () => {
+// The material of the pane had a particle shader before, and that of the smoke has soft particles switched off.
+test('a dense surface with a long fade is hidden and named, any other is shown', () => {
     assert.deepEqual([...entities.keys()].filter(isOff), ['Fog', 'StockFog']);
-    const reason = 'in front of other objects. The converter cannot write this fade, and without it the surface is a wall, so the object is switched off';
+    for (const name of ['Glow', 'Haze', 'Pane', 'Smoke']) assert.match(entities.get(name), /meshPrimitive = Cube/, name);
+    const reason = 'in front of other objects. The converter cannot write this fade, and without it the surface is a wall, so its renderer is off';
     assert.deepEqual(report.filter(line => line.startsWith('mesh.')), [
         `mesh.hidden: Fog: Assets/Materials/Fog.mat: the surface fades over 25 m ${reason}`,
         `mesh.hidden: StockFog: Assets/Materials/StockFog.mat: the surface fades over 30 m ${reason}`]);

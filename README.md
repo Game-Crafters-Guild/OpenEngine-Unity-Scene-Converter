@@ -290,12 +290,14 @@ via `MeshRenderer.material`.
   the wood (`_Trunk_Texture`) maps to the bundled surface `foliage.glsl`,
   whatever its name or guid is. The vertex color selects the side. Colors, their
   noise over the world, cut-out value (`_Alpha_Clip_Threshold`), sides, normal
-  maps, smoothness and the frost color are converted. Wind, emission and ambient
-  occlusion maps are not.
+  maps, smoothness and the frost color are converted. The frost lies on what
+  faces up in the world. Wind, emission and ambient occlusion maps are not
+  converted.
 - A blended surface with an opacity above 0.5 that fades out over more than 5 m
-  in front of other objects (a fog wall) is switched off and named
-  (`mesh.hidden`). The converter reads the distance from `_Soft_Distance`, or
-  from `_SoftParticlesNearFadeDistance` and `_SoftParticlesFarFadeDistance`. A
+  in front of other objects (a fog wall) has its renderer off and is named
+  (`mesh.hidden`). The converter reads the distance from `_Soft_Distance`, or,
+  with the keyword `_SOFTPARTICLES_ON` or `_FADING_ON`, from
+  `_SoftParticlesNearFadeDistance` and `_SoftParticlesFarFadeDistance`. A
   thinner or shorter one (a haze, a glow) is shown without its fade.
 - Un-mappable custom shaders are counted and left at the FBX default (never
   smeared with wrong guesses); every unique `.mat` is reported per shader

@@ -6,6 +6,7 @@ Material:
   m_Shader: {fileID: 4800000, guid: f0000000000000000000000000000041, type: 3}
   m_ValidKeywords:
   - _SURFACE_TYPE_TRANSPARENT
+  - _FADING_ON
   m_InvalidKeywords: []
   m_SavedProperties:
     serializedVersion: 3
