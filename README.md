@@ -92,7 +92,9 @@ unity-scene-convert --list-scenes <extracted-pkg-dir | pack.unitypackage>
   unbounded item streams like texture encodes), then one final
   `{"phase":"summary", ok, scenes:[...], materials, outputs:[{path,kind}]}`
   object carrying per-scene counts, the honest-drop report, and every file
-  the conversion wrote. Human diagnostics stay on stderr.
+  the conversion wrote. An entry of the report (`dropped`) has a `kind`, its
+  `effect` (`missing`, `changed` or `note`), a `title` for a user, the `count`
+  of parts that it is about, and the `detail`. Missing content comes first. Human diagnostics stay on stderr.
 - `--project` — target engine project dir. Uses
   `<project>/AssetDatabase.assetdb` for mesh resolution (override with
   `--assetdb`) and defaults output to `<project>/assets/<Scene>_unity.scene`.

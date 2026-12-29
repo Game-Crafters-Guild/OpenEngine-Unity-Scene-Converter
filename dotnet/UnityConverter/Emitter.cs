@@ -352,7 +352,7 @@ internal static class Emitter
         bool IsShown(SceneNode n) => n.RendererEnabled && IsOn(n)
             && (n.MeshPrimitive != null || MeshOf(n) != null || (ctx.ModelSeedDir == null && ctx.PkgGet(n.MeshRef!.Guid) != null));
         var (laterLevels, unlikeFirst, biases) = LodSource.MeshesOfLaterLevels(st, HasMesh, IsShown);
-        if (laterLevels.Count > 0) G.NoteDropped("lodGroup.laterLevels", $"{laterLevels.Count} mesh object(s) of later levels left out: a mesh of the engine has its own levels", ctx.Verbose);
+        if (laterLevels.Count > 0) G.NoteDropped("lodGroup.laterLevels", $"{laterLevels.Count} mesh object(s) of later levels left out: a mesh of the engine has its own levels", ctx.Verbose, laterLevels.Count);
         bool IsMeshNode(SceneNode n) => HasMesh(n) && !laterLevels.Contains(n);
         foreach (string nid in st.NodeOrder)
         {
@@ -611,7 +611,7 @@ internal static class Emitter
 
         foreach (string r in st.RootIds) EmitNode(r, null);
         if (twoSidedCasters.Count > 0)
-            G.NoteDropped("renderer.shadowCasting", $"two-sided on {twoSidedCasters.Count} mesh(es), written as On: a side that the material culls casts no shadow", ctx.Verbose);
+            G.NoteDropped("renderer.shadowCasting", $"two-sided on {twoSidedCasters.Count} mesh(es), written as On: a side that the material culls casts no shadow", ctx.Verbose, twoSidedCasters.Count);
 
         if (emitted.SunEntityId != null)
         {

@@ -201,11 +201,44 @@ function warn(msg, verbose) {
 // are collected separately from generic warnings so the final report can print
 // an honest "what didn't carry over" summary UNCONDITIONALLY — silently dropping
 // authored intent is the converter's worst failure mode. `kind` groups the line
-// in the report; `detail` is the human-readable specifics.
+// in the report; `detail` is the human-readable specifics; `count` is how many
+// objects, assets or settings the line is about.
 const droppedSettings = [];
-function noteDropped(kind, detail, verbose) {
-    droppedSettings.push({ kind, detail });
+function noteDropped(kind, detail, verbose, count = 1) {
+    droppedSettings.push({ kind, detail, count });
     if (verbose) console.error(`DROP: ${kind}: ${detail}`);
+}
+
+// What each kind means for the scene (content that is missing, content that is changed, or a note), and the words that
+// a user reads for it. The report has the kinds in this order. Must match ReportKinds.cs.
+const kReportKinds = {
+    'terrain.leftOut': ['missing', 'Terrains'],
+    'prefab.leftOut': ['missing', 'Prefabs'],
+    'mesh.leftOut': ['missing', 'Meshes'],
+    'renderer.embeddedSource': ['missing', 'Meshes stored in a scene or a prefab'],
+    'mesh.hidden': ['missing', 'Hidden meshes'],
+    'material.leftOut': ['missing', 'Materials'],
+    'texture.leftOut': ['missing', 'Textures'],
+    'volume.leftOut': ['missing', 'Volume profiles'],
+    'mesh.defaultMaterials': ['changed', 'Default materials'],
+    'material': ['changed', 'Material settings'],
+    'lodGroup.levelMaterial': ['changed', 'Materials of later levels of detail'],
+    'lodGroup.leftOut': ['changed', 'Level of detail groups'],
+    'prefab.override': ['changed', 'Changes of prefab instances'],
+    'prefab.reference': ['changed', 'References in prefab files'],
+    'volume grade': ['changed', 'Post-processing settings'],
+    'renderer.shadowCasting': ['changed', 'Two-sided shadows'],
+    'lodGroup.laterLevels': ['note', 'Meshes of later levels of detail'],
+};
+
+// The entries of the report, each line once: missing content first, then changed content, then notes.
+function reportEntries() {
+    const linesByKind = new Map(Object.keys(kReportKinds).map(kind => [kind, new Map()]));
+    for (const { kind, detail, count } of droppedSettings) linesByKind.get(kind).set(detail, count);
+    return [...linesByKind].flatMap(([kind, lines]) => [...lines.keys()].sort().map(detail => {
+        const [effect, title] = kReportKinds[kind];
+        return { kind, effect, title, count: lines.get(detail), detail };
+    }));
 }
 
 // Parts of the source that the scene goes without, because they cannot be converted. One bad part never stops the
@@ -220,7 +253,7 @@ function reportLeftOutParts(verbose) {
     const kNamedPaths = 5;
     for (const [key, paths] of leftOutParts) {
         const [kind, reason] = JSON.parse(key), named = [...paths].slice(0, kNamedPaths).join(', ');
-        noteDropped(kind, `${named}${paths.size > kNamedPaths ? ` and ${paths.size - kNamedPaths} more` : ''}: ${reason}`, verbose);
+        noteDropped(kind, `${named}${paths.size > kNamedPaths ? ` and ${paths.size - kNamedPaths} more` : ''}: ${reason}`, verbose, paths.size);
     }
     leftOutParts.clear();
 }
@@ -2145,7 +2178,7 @@ function emitScene(ctx, st, sceneName) {
     const isShown = (n) => n.rendererEnabled && isOn(n)
         && !!(n.meshPrimitive || meshOf(n) || (!ctx.modelSeedDir && ctx.pkg.has(n.meshRef.guid)));
     const { later: laterLevels, unlikeFirst, biases } = lodSource.meshesOfLaterLevels(st, hasMesh, isShown);
-    if (laterLevels.size) noteDropped('lodGroup.laterLevels', `${laterLevels.size} mesh object(s) of later levels left out: a mesh of the engine has its own levels`, ctx.verbose);
+    if (laterLevels.size) noteDropped('lodGroup.laterLevels', `${laterLevels.size} mesh object(s) of later levels left out: a mesh of the engine has its own levels`, ctx.verbose, laterLevels.size);
     const isMeshNode = (n) => hasMesh(n) && !laterLevels.has(n);
     for (const n of st.nodes.values())
         if (unlikeFirst.has(n) || (lodSource.hasOtherMaterial(Object.values(n.laterLevelMaterials), [n]) && isMeshNode(n) && isShown(n)))
@@ -2431,7 +2464,7 @@ function emitScene(ctx, st, sceneName) {
 
     for (const r of st.rootIds) emitNode(r, null);
     if (twoSidedCasters.size)
-        noteDropped('renderer.shadowCasting', `two-sided on ${twoSidedCasters.size} mesh(es), written as On: a side that the material culls casts no shadow`, ctx.verbose);
+        noteDropped('renderer.shadowCasting', `two-sided on ${twoSidedCasters.size} mesh(es), written as On: a side that the material culls casts no shadow`, ctx.verbose, twoSidedCasters.size);
 
     // Ambient/sky: this engine has NO flat ambient — all ambient light is
     // sky-derived IBL irradiance, and the sky only exists via a SkyEnvironment
@@ -4343,15 +4376,7 @@ function convertOneScene(ctx, args, sceneGuid, multiScene) {
         console.error(`(${warnings.length} warnings; rerun with --verbose)`);
 
     // Per-scene record for the --json summary: converted counts plus the
-    // honest-drop entries (deduplicated, same as the human report).
-    const droppedByKind = new Map();
-    for (const d of droppedSettings) {
-        if (!droppedByKind.has(d.kind)) droppedByKind.set(d.kind, new Set());
-        droppedByKind.get(d.kind).add(d.detail);
-    }
-    const dropped = [];
-    for (const [kind, details] of droppedByKind)
-        for (const detail of [...details].sort()) dropped.push({ kind, detail });
+    // honest-drop entries of the human report.
     return {
         scene: sceneName,
         path: scenePath,
@@ -4367,7 +4392,7 @@ function convertOneScene(ctx, args, sceneGuid, multiScene) {
         lights: emitted.lights,
         warnings: warnings.length,
         lodGroups: lodSource.summarize(st),
-        dropped,
+        dropped: reportEntries(),
     };
 }
 
@@ -4445,14 +4470,7 @@ function printHumanReport(ctx, st, emitted, outFile, sceneNameTag) {
     // were dropped — grouped by kind, de-duplicated, so a run is self-documenting.
     if (droppedSettings.length) {
         console.log('--- recognized settings dropped (no engine mapping) ---');
-        const byKind = new Map();
-        for (const d of droppedSettings) {
-            if (!byKind.has(d.kind)) byKind.set(d.kind, new Set());
-            byKind.get(d.kind).add(d.detail);
-        }
-        for (const [kind, details] of byKind)
-            for (const detail of [...details].sort())
-                console.log(`  [${kind}] ${detail}`);
+        for (const { kind, detail } of reportEntries()) console.log(`  [${kind}] ${detail}`);
     } else {
         console.log('recognized settings dropped: none');
     }

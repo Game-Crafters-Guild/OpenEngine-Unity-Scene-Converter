@@ -393,28 +393,16 @@ internal static class ConvertCli
         if (!ctx.Verbose && G.Warnings.Count > 0)
             G.LogErr($"({G.Warnings.Count} warnings; rerun with --verbose)");
 
-        var droppedByKind = new Dictionary<string, SortedSet<string>>();
-        var droppedKindOrder = new List<string>();
-        foreach ((string kind, string detail) in G.DroppedSettings)
-        {
-            if (!droppedByKind.TryGetValue(kind, out SortedSet<string>? set))
-            {
-                set = new SortedSet<string>(StringComparer.Ordinal);
-                droppedByKind[kind] = set;
-                droppedKindOrder.Add(kind);
-            }
-            set.Add(detail);
-        }
         var dropped = new JsonArr();
-        foreach (string kind in droppedKindOrder)
+        foreach (ReportEntry entry in ReportKinds.Entries())
         {
-            foreach (string detail in droppedByKind[kind])
-            {
-                var d = new JsonObj();
-                d["kind"] = kind;
-                d["detail"] = detail;
-                dropped.Add(d);
-            }
+            var d = new JsonObj();
+            d["kind"] = entry.Kind;
+            d["effect"] = entry.Effect;
+            d["title"] = entry.Title;
+            d["count"] = (double)entry.Count;
+            d["detail"] = entry.Detail;
+            dropped.Add(d);
         }
         EmittedCounts e = result.Emitted;
         var rec = new JsonObj();
@@ -514,21 +502,7 @@ internal static class ConvertCli
         if (G.DroppedSettings.Count > 0)
         {
             G.Log("--- recognized settings dropped (no engine mapping) ---");
-            var byKind = new Dictionary<string, SortedSet<string>>();
-            var kindOrder = new List<string>();
-            foreach ((string kind, string detail) in G.DroppedSettings)
-            {
-                if (!byKind.TryGetValue(kind, out SortedSet<string>? set))
-                {
-                    set = new SortedSet<string>(StringComparer.Ordinal);
-                    byKind[kind] = set;
-                    kindOrder.Add(kind);
-                }
-                set.Add(detail);
-            }
-            foreach (string kind in kindOrder)
-                foreach (string detail in byKind[kind])
-                    G.Log($"  [{kind}] {detail}");
+            foreach (ReportEntry entry in ReportKinds.Entries()) G.Log($"  [{entry.Kind}] {entry.Detail}");
         }
         else
         {

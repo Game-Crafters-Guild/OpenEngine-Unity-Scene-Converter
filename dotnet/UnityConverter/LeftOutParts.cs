@@ -27,7 +27,7 @@ internal static class LeftOutParts
         foreach ((string kind, string reason, List<string> paths) in s_Parts)
         {
             string more = paths.Count > kNamedPaths ? $" and {paths.Count - kNamedPaths} more" : "";
-            G.NoteDropped(kind, $"{string.Join(", ", paths.Take(kNamedPaths))}{more}: {reason}", verbose);
+            G.NoteDropped(kind, $"{string.Join(", ", paths.Take(kNamedPaths))}{more}: {reason}", verbose, paths.Count);
         }
         Clear();
     }

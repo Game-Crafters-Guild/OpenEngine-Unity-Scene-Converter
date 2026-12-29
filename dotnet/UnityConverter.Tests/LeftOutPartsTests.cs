@@ -19,30 +19,33 @@ public class LeftOutPartsTests
             Assert.DoesNotContain("MeshRenderer", scene.Entities[name]);
         Assert.Equal(
         [
-            "prefab.reference: Assets/Scenes/LeftOutParts.unity: Duplicate Unity document identity 1000",
-            "prefab.reference: Assets/Scenes/LeftOutParts.unity: Duplicate Unity document identity 1001",
-            "prefab.reference: Assets/Scenes/LeftOutParts.unity: The object CircleA is above itself, so it has no parent now",
-        "volume.leftOut: Look: the package does not have the volume profile a000000000000000000000000000000f",
-        "prefab.leftOut: Assets/Prefabs/Loop.prefab: Inner: the prefab contains itself",
+            "terrain.leftOut: Ground, LandA, LandB: a terrain is not converted, so its ground is missing, with the trees and details on it, if it has any",
+            "prefab.leftOut: Assets/Prefabs/Loop.prefab: Inner: the prefab contains itself",
             "prefab.leftOut: Assets/Scenes/LeftOutParts.unity: Canvas: no object in Assets/Prefabs/Canvas.prefab can be converted",
             "prefab.leftOut: Assets/Scenes/LeftOutParts.unity: Lost: the package does not have the prefab a0000000000000000000000000000006",
-            "lodGroup.leftOut: Group: Unresolved LODGroup renderer a0000000000000000000000000000001/9999",
             "mesh.leftOut: Group/Broken1, Group/Broken2, Group/Broken3, Group/Broken4, Group/Broken5 and 1 more: Assets/Meshes/Broken.asset: Unsupported Unity Mesh version",
             "mesh.leftOut: Group/Pillar: Unsupported builtin MeshFilter reference: Cylinder",
             "mesh.leftOut: NoData: Assets/Models/SM_NoData.fbx: the package has no data for it",
-        "mesh.leftOut: NoMesh: the package does not have the mesh asset a0000000000000000000000000000007",
+            "mesh.leftOut: NoMesh: the package does not have the mesh asset a0000000000000000000000000000007",
             "mesh.leftOut: PropWithBadOverrides: Unsupported builtin MeshFilter reference: Quad",
             "material.leftOut: Assets/Materials/NoData.mat: the package has no data for it",
-        "material.leftOut: Assets/Materials/Rubbish.mat: it holds no material",
-        "material.leftOut: BadMaterial: slot 0: Invalid source reference not-a-guid/2100000",
-        "material.leftOut: LostMaterial: the package does not have the material a000000000000000000000000000000d",
-            "terrain.leftOut: Ground, LandA, LandB: a terrain is not converted, so its ground is missing, with the trees and details on it, if it has any",
+            "material.leftOut: Assets/Materials/Rubbish.mat: it holds no material",
+            "material.leftOut: BadMaterial: slot 0: Invalid source reference not-a-guid/2100000",
+            "material.leftOut: LostMaterial: the package does not have the material a000000000000000000000000000000d",
+            "texture.leftOut: a000000000000000000000000000000e: the package does not have it",
+            "volume.leftOut: Look: the package does not have the volume profile a000000000000000000000000000000f",
+            "lodGroup.leftOut: Group: Unresolved LODGroup renderer a0000000000000000000000000000001/9999",
             "prefab.override: PropWithBadOverrides: Invalid material array size 99999 (Assets/Prefabs/Prop.prefab)",
             "prefab.override: PropWithBadOverrides: No object has the id 777, so the change is left out; most likely an earlier version of the file had the object (Assets/Prefabs/Prop.prefab)",
             "prefab.override: PropWithBadOverrides: Unresolved LODGroup override 777 (Assets/Prefabs/Prop.prefab)",
             "prefab.override: PropWithRemovals: No object has the id 888, so the change is left out; most likely an earlier version of the file had the object (Assets/Prefabs/Prop.prefab)",
-        "texture.leftOut: a000000000000000000000000000000e: the package does not have it",
+            "prefab.reference: Assets/Scenes/LeftOutParts.unity: Duplicate Unity document identity 1000",
+            "prefab.reference: Assets/Scenes/LeftOutParts.unity: Duplicate Unity document identity 1001",
+            "prefab.reference: Assets/Scenes/LeftOutParts.unity: The object CircleA is above itself, so it has no parent now",
         ], scene.Report);
+        Assert.Equal(["missing: Terrains: 3", "missing: Prefabs: 3", "missing: Meshes: 10", "missing: Materials: 4", "missing: Textures: 1",
+            "missing: Volume profiles: 1", "changed: Level of detail groups: 1", "changed: Changes of prefab instances: 4",
+            "changed: References in prefab files: 3"], scene.Groups);
     }
 
     [Fact]

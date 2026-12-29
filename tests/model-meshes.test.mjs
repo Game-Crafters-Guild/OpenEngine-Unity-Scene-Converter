@@ -57,8 +57,8 @@ test('a group whose first level is not shown gives the first level that is', () 
     assert.deepEqual(['Near shape', 'Far shape', 'Far shape [plane]', 'Nest'].filter(shown), ['Near shape', 'Nest']);
     assert.match(entities.get('Far shape'), /scale = \(1, 1, 1\)/);
     assert.deepEqual(report.filter(line => /^(mesh|lodGroup\.l)/.test(line)), [
-        'lodGroup.laterLevels: 3 mesh object(s) of later levels left out: a mesh of the engine has its own levels',
-        'mesh.leftOut: Lost model/Near lost: the package does not have the mesh asset e00000000000000000000000000000ff']);
+        'mesh.leftOut: Lost model/Near lost: the package does not have the mesh asset e00000000000000000000000000000ff',
+        'lodGroup.laterLevels: 3 mesh object(s) of later levels left out: a mesh of the engine has its own levels']);
 });
 
 test('a level that no group has keeps its name only when the model has no level 0', () => {
