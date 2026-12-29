@@ -62,7 +62,7 @@ public class LodSourceTests
         Assert.NotEqual(a.OwnerNodeId,b.OwnerNodeId);
         Assert.Equal(new[]{new UnityObjectReference(Scene,"2000"),new(Wrapper,"1000")},a.InstancePath);
         Assert.Single(a.UnsupportedOverrides);Assert.Empty(b.UnsupportedOverrides);Assert.True(a.Enabled);
-        Assert.Equal($"prefab.override: A change of the members of a LOD group, so all its levels are in the scene (Assets/{Wrapper}.prefab)", Problems(st));
+        Assert.Equal($"prefab.override: A change of the members of a LOD group, or of its on/off state, so all its levels are in the scene (Assets/{Wrapper}.prefab)", Problems(st));
         Assert.True(st.Get(a.OwnerNodeId).RendererEnabled);
         Assert.Equal("2100099",st.Get(a.Levels[1].Renderers[0].NodeId).MaterialRefs[1]!.FileId);
         Assert.Equal("2100002",st.Get(b.Levels[1].Renderers[0].NodeId).MaterialRefs[1]!.FileId);

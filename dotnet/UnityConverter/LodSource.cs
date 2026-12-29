@@ -188,7 +188,7 @@ internal static class LodSource
                 ["propertyPath"] = mod.Str("propertyPath") ?? "", ["value"] = ToJson(mod["value"]),
                 ["objectReference"] = ToJson(mod["objectReference"]),
             });
-            if (kMembersRe.IsMatch(mod.Str("propertyPath") ?? "")) problems.Add("A change of the members of a LOD group, so all its levels are in the scene");
+            if (kMembersRe.IsMatch(mod.Str("propertyPath") ?? "")) problems.Add("A change of the members of a LOD group, or of its on/off state, so all its levels are in the scene");
             handled.Add(mod);
         }
         return (clones, handled, problems);
