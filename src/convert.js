@@ -2239,8 +2239,8 @@ function emitScene(ctx, st, sceneName) {
         }
 
         // URP WhiteBalance -> the grade block's temperature/tint, same -100..100
-        // ranges: the engine mirrors ColorBalanceToLMSCoeffs and applies the LMS
-        // gains at the head of the grade chain, so the adaptation matches URP.
+        // ranges. The engine adapts from the named light at the head of the grade
+        // chain with its own method, so the look is close and not equal.
         const wb = (vol.WhiteBalance && vol.WhiteBalance.active) ? vol.WhiteBalance : null;
         if (wb) {
             if (typeof wb.temperature === 'number' && wb.temperature !== 0)
@@ -2290,11 +2290,9 @@ function emitScene(ctx, st, sceneName) {
         }
         // (ShadowsMidtonesHighlights / LiftGammaGain are mapped to native
         // ColorGradeEffect bands in the unified colour-grade block above.)
-        // URP Vignette -> VignetteEffect (LDR stack, post-tonemap, same slot as
-        // URP's uber-post). The engine shader is URP-exact:
-        // color *= lerp(vigColor, 1, pow(saturate(1 - dot(d,d)), smoothness*5)),
-        // d = |uv-center| * intensity*3, d.x *= rounded ? aspect : 1. Their value
-        // is intensity 0.2 / smoothness 0.2 / black -> gentle 12%-corner framing.
+        // URP Vignette -> VignetteEffect (after the tonemap in both). The controls have the
+        // same names and ranges, and the engine darkens with the falloff of a lens, so the
+        // look is close and not equal.
         const vig = (vol.Vignette && vol.Vignette.active) ? vol.Vignette : null;
         if (vig && (vig.intensity || 0) > 0) {
             out.push(`VignetteEffect.enabled = true`);
@@ -2302,12 +2300,10 @@ function emitScene(ctx, st, sceneName) {
             out.push(`VignetteEffect.smoothness = ${fmtF(typeof vig.smoothness === 'number' ? vig.smoothness : 0.2)}`);
             if (vig.rounded)
                 out.push(`VignetteEffect.rounded = true`);
-            // URP vignette color defaults to black (the neutral darkening); emit only when authored.
-            if (Array.isArray(vig.color) && (vig.color[0] > 0 || vig.color[1] > 0 || vig.color[2] > 0)) {
-                out.push(`VignetteEffect.colorR = ${fmtF(vig.color[0])}`);
-                out.push(`VignetteEffect.colorG = ${fmtF(vig.color[1])}`);
-                out.push(`VignetteEffect.colorB = ${fmtF(vig.color[2])}`);
-            }
+            // Black is the default in both. The channels carry without a conversion; the engine reads
+            // them as linear and does not use the alpha.
+            if (Array.isArray(vig.color) && (vig.color[0] > 0 || vig.color[1] > 0 || vig.color[2] > 0))
+                out.push(`VignetteEffect.color = (${vig.color.slice(0, 3).map(fmtF).join(', ')}, 1)`);
         }
         // URP ChromaticAberration -> ChromaticAberrationEffect (LDR stack, same
         // slot as URP's uber-post lens pass). Unity's `intensity` is a normalized
@@ -2337,7 +2333,7 @@ function emitScene(ctx, st, sceneName) {
         // three names.
         const kTranslatedVolumeComponents = new Set([
             'ColorAdjustments',            // postExposure/contrast/saturation/hueShift/colorFilter
-            'WhiteBalance',                // -> ColorGradeEffect temperature/tint (LMS parity)
+            'WhiteBalance',                // -> ColorGradeEffect temperature/tint
             'Bloom', 'Vignette', 'ChromaticAberration',
             'ShadowsMidtonesHighlights',   // -> native ColorGradeEffect bands
             'LiftGammaGain',               // -> native ColorGradeEffect bands via ASC CDL

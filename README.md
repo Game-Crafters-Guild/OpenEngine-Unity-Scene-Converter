@@ -341,9 +341,11 @@ three-way corrector graded in ACEScct-shaped log space
   carry through sRGB→linear, and the component's multiply/intensity-1 defaults
   reproduce URP's plain multiply.
 - **WhiteBalance** — `temperature`/`tint` carry verbatim in URP's `-100..100`
-  range; the engine mirrors `ColorUtils.ColorBalanceToLMSCoeffs` (CAT02 LMS
-  von Kries gains) and applies them at the head of the grade chain, in linear,
-  exactly as URP does.
+  range. The engine applies them at the head of the grade chain, in linear, with
+  its own method, so the look is close and not equal.
+- **Vignette** — intensity, smoothness, rounded and color (`VignetteEffect.color`)
+  carry verbatim. The engine darkens with the falloff of a lens, so the look is
+  close and not equal.
 - **ChromaticAberration** — Unity's normalized `[0,1]` intensity maps onto
   the engine's absolute pixel range (`[0,12]` px, linear).
 - **Tonemapping** — the mode becomes the volume's look, written by name

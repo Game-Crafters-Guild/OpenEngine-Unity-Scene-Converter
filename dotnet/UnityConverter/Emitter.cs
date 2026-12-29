@@ -720,8 +720,8 @@ internal static class Emitter
             }
 
             // URP WhiteBalance -> the grade block's temperature/tint, same -100..100
-            // ranges: the engine mirrors ColorBalanceToLMSCoeffs and applies the LMS
-            // gains at the head of the grade chain, so the adaptation matches URP.
+            // ranges. The engine adapts from the named light at the head of the grade
+            // chain with its own method, so the look is close and not equal.
             var wb = vol["WhiteBalance"] is JsonObj wbo && wbo["active"] is true ? wbo : null;
             if (wb != null)
             {
@@ -774,11 +774,7 @@ internal static class Emitter
                 if (Truthy(vig["rounded"]))
                     output.Add("VignetteEffect.rounded = true");
                 if (vig["color"] is double[] vc && (vc[0] > 0 || vc[1] > 0 || vc[2] > 0))
-                {
-                    output.Add($"VignetteEffect.colorR = {FmtF(vc[0])}");
-                    output.Add($"VignetteEffect.colorG = {FmtF(vc[1])}");
-                    output.Add($"VignetteEffect.colorB = {FmtF(vc[2])}");
-                }
+                    output.Add($"VignetteEffect.color = ({FmtF(vc[0])}, {FmtF(vc[1])}, {FmtF(vc[2])}, 1)");
             }
 
             const double kEngineCaIntensityMax = 12;
