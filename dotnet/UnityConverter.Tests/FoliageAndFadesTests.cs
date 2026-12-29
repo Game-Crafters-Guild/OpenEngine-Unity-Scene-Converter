@@ -37,6 +37,15 @@ public class FoliageAndFadesTests
     }
 
     [Fact]
+    public void WaterHasTheColorOfDeepWaterAndItsOpacity()
+    {
+        Assert.Equal("Blend", m_Scene.Materials["Pond"].GetProperty("alphaMode").GetString());
+        Assert.Equal("[0,0.2140411,1,0.9]", Property("Pond", "baseColor"));
+        Assert.Equal("0.9", Property("Pond", "opacity"));
+        Assert.Contains("material: Water Pond: the color of deep water is converted; the color of shallow water, the foam and the waves are not", m_Scene.Report);
+    }
+
+    [Fact]
     public void ADenseSurfaceWithALongFadeIsHiddenAndNamed()
     {
         Assert.All(["Glow", "Haze", "Pane", "Smoke"], name => Assert.Contains("meshPrimitive = Cube", m_Scene.Entities[name]));

@@ -289,6 +289,11 @@ via `MeshRenderer.material`.
   project-side surface shaders (see [Surface shaders](#surface-shaders)) with
   the graph constants decoded (panner speeds and their FBX V-flip sign
   correction, fresnel rim cap semantics, premultiplied falls blend).
+- Water: a shader with a color for shallow water (`_Shallow_Color`) and one for
+  deep water (`_Deep_Color`) maps to `standard_pbr` with the deep color and its
+  opacity (`_Base_Opacity`), because a surface has one color. The color at the
+  shore, the foam, the waves and the normal map are not converted, and the report
+  names the material.
 - Foliage: a shader with a texture for the leaf (`_Leaf_Texture`) and one for
   the wood (`_Trunk_Texture`) maps to the bundled surface `foliage.glsl`,
   whatever its name or guid is. The vertex color selects the side. Colors, their
