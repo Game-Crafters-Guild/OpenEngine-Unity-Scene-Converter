@@ -37,6 +37,12 @@ test('a change of a model with ids of the older kind goes to the object that the
     assert.match(entities.get('Stool'), /position = \(4, 0, 0\)[^]*enabled = false/);
 });
 
+test('an object with another name keeps its mesh', () => {
+    assert.match(entities.get('Strongbox'), /meshName = "SM_Chest"/);
+    assert.match(entities.get('Padlock'), /meshName = "SM_Chest_Lock"/);
+    assert.match(entities.get('Bolt'), /meshName = "SM_Chest_Lock"/); // in a nested prefab
+});
+
 test('a model whose objects are above each other converts', () => {
     assert.equal(entities.has('Knot') && entities.has('SM_Knot_End'), true);
 });

@@ -36,6 +36,7 @@ internal sealed class SceneNode
     public string? Father;
     public List<string> Children = [];
     public UnityObjectReference? MeshRef;
+    public string? MeshName; // the name of the mesh in its model; a later change of the name of the object leaves it
     public string? MeshPrimitive;
     public double MatCount = 1;
     public List<UnityObjectReference?> MaterialRefs = [];
@@ -69,6 +70,7 @@ internal sealed class SceneNode
             Father = Father,
             Children = [],
             MeshRef = MeshRef,
+            MeshName = MeshName,
             MeshPrimitive = MeshPrimitive,
             MatCount = MatCount,
             MaterialRefs = [.. MaterialRefs],

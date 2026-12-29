@@ -152,6 +152,20 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
   m_SourcePrefab: {fileID: 100100000, guid: c0000000000000000000000000000008, type: 3}
+--- !u!1001 &1750
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 100002, guid: c0000000000000000000000000000008, type: 3}
+      propertyPath: m_Name
+      value: Strongbox
+      objectReference: {fileID: 0}
+    - target: {fileID: 100004, guid: c0000000000000000000000000000008, type: 3}
+      propertyPath: m_Name
+      value: Padlock
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: c0000000000000000000000000000008, type: 3}
 --- !u!1001 &1800
 PrefabInstance:
   m_Modification:
@@ -204,6 +218,16 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
   m_SourcePrefab: {fileID: 100100000, guid: c0000000000000000000000000000009, type: 3}
+--- !u!1001 &1950
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 5100, guid: c000000000000000000000000000000c, type: 3}
+      propertyPath: m_Name
+      value: Bolt
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: c000000000000000000000000000000c, type: 3}
 --- !u!1001 &2000
 PrefabInstance:
   m_Modification:

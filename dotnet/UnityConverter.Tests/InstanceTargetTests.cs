@@ -32,6 +32,10 @@ public class InstanceTargetTests
         // The lid keeps its place. It has a part, so it stays when it is switched off: the report names both.
         Assert.Matches(@"position = \(0, 1, 0\)[\s\S]*Materials_Unity/Paint__", scene.Entities["SM_Chest_Lid"]);
         Assert.Matches(@"position = \(4, 0, 0\)[\s\S]*enabled = false", scene.Entities["Stool"]);
+        // An object with another name keeps its mesh; the bolt is in a nested prefab.
+        Assert.Contains("meshName = \"SM_Chest\"", scene.Entities["Strongbox"]);
+        Assert.Contains("meshName = \"SM_Chest_Lock\"", scene.Entities["Padlock"]);
+        Assert.Contains("meshName = \"SM_Chest_Lock\"", scene.Entities["Bolt"]);
         Assert.Contains("SM_Knot_End", scene.Entities.Keys); // its objects are above each other
 
         Assert.Contains("position = (0, 0, 0)", scene.Entities["Unchanged"]);
