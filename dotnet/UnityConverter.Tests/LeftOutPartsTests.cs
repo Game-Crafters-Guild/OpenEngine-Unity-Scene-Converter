@@ -64,6 +64,26 @@ public class LeftOutPartsTests
     }
 
     [Fact]
+    public void EachKindOfContentThatIsSkippedIsNamedForTheObjectsWhereItIsOn()
+    {
+        var scene = new ConvertedPackage("left-out-parts", "SkippedKinds.unity");
+        Assert.Equal(
+        [
+            "mesh.leftOut: Rock: a model that is placed without a prefab is converted only when the name of its file starts with SM_",
+            "mesh.skinned: Hero, GuardWhole: a skinned mesh is not converted, so a character, a cloth or another moving model is missing",
+            "light.leftOut: Lamp: a spot light or an area light is not converted",
+            "particles.leftOut: Smoke: a particle system is not converted",
+            "renderer.leftOut: Rope: a line is not converted",
+            "renderer.leftOut: Sign: a sprite is not converted",
+            "renderer.leftOut: Sparks: a trail is not converted",
+            "camera.leftOut: MainCamera, GuardWhole: a camera is not converted",
+            "component.leftOut: Crate, GuardWhole, GuardWithLess: a BoxCollider is not converted",
+            "script.leftOut: Crate: the script Door.cs is not converted",
+        ], scene.Report);
+        Assert.Contains("meshPrimitive = Cube", scene.Entities["Crate"]);
+    }
+
+    [Fact]
     public void ADamagedVolumeProfileIsNamed()
     {
         var scene = new ConvertedPackage("left-out-parts", "DamagedProfile.unity");

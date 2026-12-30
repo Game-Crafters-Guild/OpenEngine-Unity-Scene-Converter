@@ -159,7 +159,35 @@ function loadAssetDb(file) {
 }
 
 // --------------------------------------------- unity file structures -------
-const WANTED = new Set(['1', '4', '224', '23', '33', '137', '1001', '108', '20', '205', '198', '199', '64', '65', '114', '82', '104', '43', '21', '28', '218']);
+// The components that the engine scene goes without: class id -> the kind of the report, and the reason. The report names
+// each object of the scene that has one and is on. Must match SkippedComponents.cs.
+const kSkippedComponents = {
+    218: ['terrain.leftOut', 'a terrain is not converted, so its ground is missing, with the trees and details on it, if it has any'],
+    137: ['mesh.skinned', 'a skinned mesh is not converted, so a character, a cloth or another moving model is missing'],
+    198: ['particles.leftOut', 'a particle system is not converted'],
+    96: ['renderer.leftOut', 'a trail is not converted'],
+    102: ['renderer.leftOut', 'a text in the scene is not converted'],
+    120: ['renderer.leftOut', 'a line is not converted'],
+    212: ['renderer.leftOut', 'a sprite is not converted'],
+    227: ['renderer.leftOut', 'a billboard is not converted'],
+    2083052967: ['particles.leftOut', 'a visual effect is not converted'],
+    20: ['camera.leftOut', 'a camera is not converted'],
+    54: ['component.leftOut', 'a Rigidbody is not converted'],
+    64: ['component.leftOut', 'a MeshCollider is not converted'],
+    65: ['component.leftOut', 'a BoxCollider is not converted'],
+    82: ['component.leftOut', 'an AudioSource is not converted'],
+    95: ['component.leftOut', 'an Animator is not converted'],
+    111: ['component.leftOut', 'an Animation is not converted'],
+    135: ['component.leftOut', 'a SphereCollider is not converted'],
+    136: ['component.leftOut', 'a CapsuleCollider is not converted'],
+    143: ['component.leftOut', 'a CharacterController is not converted'],
+    154: ['component.leftOut', 'a TerrainCollider is not converted'],
+    182: ['component.leftOut', 'a WindZone is not converted'],
+    215: ['component.leftOut', 'a ReflectionProbe is not converted'],
+    220: ['component.leftOut', 'a LightProbeGroup is not converted'],
+};
+const isSkipped = classId => Object.hasOwn(kSkippedComponents, classId);
+const WANTED = new Set(['1', '4', '224', '23', '33', '1001', '108', '205', '199', '114', '104', '43', '21', '28', ...Object.keys(kSkippedComponents)]);
 const BUILTIN_MESHES = { '10202': 'Cube', '10207': 'Sphere', '10208': 'Capsule', '10209': 'Plane' };
 const PLANE_SIZE = 10; // units of the source plane along X and Z; the engine's plane is 1 x 1
 const UNSUPPORTED_BUILTIN_MESHES = { '10206': 'Cylinder', '10210': 'Quad' };
@@ -169,13 +197,7 @@ const BUILTIN_GUIDS = new Set(['0000000000000000e000000000000000', '000000000000
 const stats = {
     prefabInstancesExpanded: 0,
     directMeshFilters: 0,
-    skippedSkinned: 0,
-    skippedNonStaticFbx: 0,
     skippedInactive: 0,
-    convertedLights: 0,
-    skippedLights: 0,
-    skippedCameras: 0,
-    skippedParticles: 0,
     skippedBuiltinUnsupported: 0,
     lodGroups: 0,
     fbxSubPartNodes: 0,
@@ -215,11 +237,16 @@ const kReportKinds = {
     'terrain.leftOut': ['missing', 'Terrains'],
     'prefab.leftOut': ['missing', 'Prefabs'],
     'mesh.leftOut': ['missing', 'Meshes'],
+    'mesh.skinned': ['missing', 'Skinned meshes'],
     'renderer.embeddedSource': ['missing', 'Meshes and materials stored in a scene or a prefab'],
     'mesh.hidden': ['missing', 'Hidden meshes'],
     'material.leftOut': ['missing', 'Materials'],
     'texture.leftOut': ['missing', 'Textures'],
     'volume.leftOut': ['missing', 'Volume profiles'],
+    'light.leftOut': ['missing', 'Spot and area lights'],
+    'particles.leftOut': ['missing', 'Particle systems and visual effects'],
+    'renderer.leftOut': ['missing', 'Lines, trails, sprites, billboards, and texts'],
+    'camera.leftOut': ['missing', 'Cameras'],
     'mesh.defaultMaterials': ['changed', 'Default materials'],
     'material': ['changed', 'Material settings'],
     'lodGroup.levelMaterial': ['changed', 'Materials of later levels of detail'],
@@ -229,6 +256,8 @@ const kReportKinds = {
     'volume grade': ['changed', 'Post-processing settings'],
     'renderer.shadowCasting': ['changed', 'Two-sided shadows'],
     'lodGroup.laterLevels': ['note', 'Meshes of later levels of detail'],
+    'component.leftOut': ['note', 'Components without a counterpart'],
+    'script.leftOut': ['note', 'Scripts'],
 };
 
 // The entries of the report, each line once: missing content first, then changed content, then notes.
@@ -368,7 +397,7 @@ function makeNode(name) {
         skinned: false, nonStaticFbx: false,
         light: null,          // {type:'directional'|'point', color, intensity, range, shadows, enabled}
         urpShadowTier: null,  // UniversalAdditionalLightData tier (0/1/2 = low/med/high), if present
-        terrainEnabled: null, // null for an object without a terrain; a terrain is not converted, only reported
+        skippedComponents: {}, // class id of kSkippedComponents -> is it on
         problems: [],         // [{kind, reason}]: what this object goes without, reported when it is in the scene
         order: 0,
     });
@@ -376,7 +405,7 @@ function makeNode(name) {
 
 function cloneNode(n) {
     const c = { ...n, meshRef: n.meshRef && { ...n.meshRef }, pos: [...n.pos], rot: [...n.rot], scale: [...n.scale], materialRefs: n.materialRefs.map(ref => ref && { ...ref }),
-        light: n.light && { ...n.light, color: [...n.light.color] }, problems: [...n.problems], children: [] };
+        light: n.light && { ...n.light, color: [...n.light.color] }, skippedComponents: { ...n.skippedComponents }, problems: [...n.problems], children: [] };
     delete c.matGuids;
     materialGuidView(c);
     c.id = 'n' + (++nodeCounter);
@@ -1263,7 +1292,7 @@ function buildFileStructure(ctx, unityGuid, stack) {
 
     // Pass 4: stripped objects/components alias into expanded instance clones.
     for (const d of docs) {
-        if (!d.stripped || !['4', '1', '23', '33', '108', '114', '205', '218'].includes(d.classId)) continue;
+        if (!d.stripped || !(['4', '1', '23', '33', '108', '114', '205'].includes(d.classId) || isSkipped(d.classId))) continue;
         if (!d.data) continue;
         const instAnchor = d.data.m_PrefabInstance && d.data.m_PrefabInstance.fileID;
         const corr = d.data.m_CorrespondingSourceObject && d.data.m_CorrespondingSourceObject.fileID;
@@ -1313,15 +1342,9 @@ function buildFileStructure(ctx, unityGuid, stack) {
                     node.matCount = node.materialRefs.length;
             }
             st.anchorToNode.set(d.anchor, nid);
-        } else if (d.classId === '137') {
-            if (nid) { const node = st.nodes.get(nid); if (node) node.skinned = true; }
-            if (nid) st.anchorToNode.set(d.anchor, nid);
-            stats.skippedSkinned++;
         } else if (d.classId === '108') {
             const type = lightType(d.data.m_Type);
             const node = nid && st.nodes.get(nid);
-            if (type && node) stats.convertedLights++;
-            else stats.skippedLights++;
             // A light of another type keeps its values: an instance can change the type.
             if (node) {
                 const col = d.data.m_Color || {};
@@ -1346,17 +1369,21 @@ function buildFileStructure(ctx, unityGuid, stack) {
                 if (node) node.urpShadowTier = asNum(tier, null);
                 st.anchorToNode.set(d.anchor, nid);
             }
+            // The scripts of the render pipeline are not files of the package.
+            const script = ctx.pkg.get(String(d.data.m_Script?.guid || '').toLowerCase());
+            if (script && truthy01(d.data.m_Enabled))
+                st.nodes.get(nid)?.problems.push({ kind: 'script.leftOut', reason: `the script ${path.basename(script.assetPath)} is not converted` });
         }
-        else if (d.classId === '218') {
+        else if (d.classId === '205') stats.lodGroups++;
+        else if (isSkipped(d.classId)) {
             const node = st.nodes.get(nid);
             if (node) {
-                node.terrainEnabled = truthy01(d.data.m_Enabled);
+                if (d.classId === '137') node.skinned = true;
+                // A particle system has no switch of its own.
+                node.skippedComponents[d.classId] = truthy01(d.data.m_Enabled ?? 1);
                 st.anchorToNode.set(d.anchor, nid);
             }
         }
-        else if (d.classId === '20') stats.skippedCameras++;
-        else if (d.classId === '198' || d.classId === '199') stats.skippedParticles++;
-        else if (d.classId === '205') stats.lodGroups++;
     }
 
     for (const d of docs)
@@ -1551,7 +1578,7 @@ function isRootListed(st) {
     return !st.isFbx || st.isRootListed;
 }
 
-// True for a component that has no node, such as a collider or a script. A target that no file lists is not one: the
+// True for a component that has no node, such as a script. A target that no file lists is not one: the
 // caller may take it for the root.
 function isComponentWithoutNode(st, fileID) {
     if (OTHER_MODEL_CLASSES[targetOf(st, fileID).object?.type]) return true;
@@ -1590,7 +1617,7 @@ function indexNestedComponentAliases(st, docs, leaveOut) {
             || !isFileId(d.data.m_CorrespondingSourceObject.fileID) || nestedId(d.data.m_CorrespondingSourceObject.fileID, instanceId) !== d.anchor);
         if (!refs || inst.hasOtherIds) continue;
         for (const [anchor, type] of inst.sub.anchorTypes) {
-            if (!['23', '33', '108', '114', '218'].includes(type)) continue;
+            if (!['23', '33', '108', '114'].includes(type) && !isSkipped(type)) continue;
             const alias = nestedId(anchor, instanceId), clone = inst.map.get(inst.sub.anchorToNode.get(anchor));
             if (!clone) continue;
             if (isAmbiguous(alias, type, anchor, instanceId, inst.sourceGuid) || (st.anchorToNode.get(alias) ?? clone) !== clone) {
@@ -1626,8 +1653,7 @@ function instanceName(ctx, doc) {
     return String(rename?.value ?? (ctx.pkg.has(guid) ? fbxStem(ctx, guid) : `prefab ${guid}`));
 }
 
-// Takes the objects and components that the instance removes out of its clone. A component without a node, such as a
-// collider, was never converted.
+// Takes the objects and components that the instance removes out of its clone.
 function applyRemovals(st, sub, map, groupClones, mod, instanceId, leaveOverrideOut, isOutdated) {
     const idsOf = value => listOf(value).map(ref => ref?.fileID ?? '0').filter(id => id !== '0');
     const objects = idsOf(mod.m_RemovedGameObjects);
@@ -1642,7 +1668,7 @@ function applyRemovals(st, sub, map, groupClones, mod, instanceId, leaveOverride
         if (type === '1') node.active = false;
         else if (type === '23' || type === '33') removeMesh(node);
         else if (type === '108') node.light = null;
-        else if (type === '218') node.terrainEnabled = null;
+        else delete node.skippedComponents[type];
     }
 }
 
@@ -1791,7 +1817,7 @@ function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
             for (const [t, rec] of matByTarget) {
                 materialSeenTargets.add(t);
                 const { nodeId, type, removed, object } = targetOf(sub, t);
-                if (removed || (!nodeId && isComponentWithoutNode(sub, t))) continue;
+                if (removed || (isSkipped(type) && type !== '137') || (!nodeId && isComponentWithoutNode(sub, t))) continue;
                 const near = object && st.nodes.get(map.get(object.levelOf));
                 if (near) {
                     const materials = Object.fromEntries([...rec.slots].map(([idx, ref]) => [`${object.name}/${idx}`, ref?.guid]));
@@ -1919,9 +1945,9 @@ function applyModification(node, prop, value, type) {
         if (prop === 'm_AdditionalLightsShadowResolutionTier') node.urpShadowTier = asNum(value, null);
         return;
     }
-    if (type === '218') {
-        // Null when a prefab in between removed the terrain.
-        if (prop === 'm_Enabled' && node.terrainEnabled !== null) node.terrainEnabled = truthy01(value);
+    if (isSkipped(type)) {
+        // A prefab in between can have removed the component.
+        if (prop === 'm_Enabled' && Object.hasOwn(node.skippedComponents, type)) node.skippedComponents[type] = truthy01(value);
         return;
     }
     switch (prop) {
@@ -2167,7 +2193,9 @@ function emitScene(ctx, st, sceneName) {
         if (!n.active) return;
         const leaveOut = (kind, reason) => noteLeftOut(kind, objectPath(st, nid), reason, nid);
         for (const { kind, reason } of n.problems) leaveOut(kind, reason);
-        if (n.terrainEnabled) leaveOut('terrain.leftOut', 'a terrain is not converted, so its ground is missing, with the trees and details on it, if it has any');
+        for (const [classId, isOn] of Object.entries(n.skippedComponents)) if (isOn) leaveOut(...kSkippedComponents[classId]);
+        if (n.light?.enabled && !n.light.type) leaveOut('light.leftOut', 'a spot light or an area light is not converted');
+        if (n.meshRef?.guid && n.nonStaticFbx) leaveOut('mesh.leftOut', 'a model that is placed without a prefab is converted only when the name of its file starts with SM_');
         const stored = lodSource.unsupportedBindings(n);
         if (stored.length) leaveOut('renderer.embeddedSource', `${stored.join(', ')}; renderer omitted`);
         n.children.forEach(reportProblems);
@@ -2200,8 +2228,6 @@ function emitScene(ctx, st, sceneName) {
             k = false;
         } else {
             k = isMeshNode(n) || !!n.light?.type || n.children.some(keep);
-            if (n.meshRef?.guid && n.skinned) { /* counted at parse */ }
-            if (n.meshRef?.guid && n.nonStaticFbx && !n.skinned) stats.skippedNonStaticFbx++;
         }
         keepCache.set(nid, k);
         return k;
@@ -4444,10 +4470,8 @@ function printHumanReport(ctx, st, emitted, outFile, sceneNameTag) {
     console.log(`mesh refs seeded from pack:${emitted.seededMeshes} (${emitted.seededFbxStems.size} unique fbx extracted to ${kModelSeedRel}/)`);
     console.log(`mesh refs UNRESOLVED:      ${emitted.unresolvedMeshes} (${emitted.unresolvedFbxStems.size} unique fbx)`);
     console.log(`unique static fbx used:    ${emitted.uniqueFbx.size}`);
-    console.log(`skipped skinned meshes:    ${s.skippedSkinned}`);
-    console.log(`skipped non-SM fbx nodes:  ${s.skippedNonStaticFbx}`);
     console.log(`skipped inactive meshes:   ${s.skippedInactive}`);
-    console.log(`lights converted:          ${emitted.lights} (dir+point; spot/area skipped: ${s.skippedLights})`);
+    console.log(`lights converted:          ${emitted.lights} (directional and point)`);
     if (emitted.directionalsBeyondEngineCap > 0) {
         console.log(`directionals beyond cap:   ${emitted.directionalsBeyondEngineCap} (engine lights the strongest 4 — shadows from the primary only; the rest will not contribute)`);
     }
@@ -4457,8 +4481,6 @@ function printHumanReport(ctx, st, emitted, outFile, sceneNameTag) {
         const lt = emitted.localShadowTiers;
         console.log(`addl-light shadows:        faithful — ${lt[1] + lt[2] + lt[3]} shadowed locals emitted (tier low/med/high: ${lt[1]}/${lt[2]}/${lt[3]})`);
     }
-    console.log(`skipped cameras:           ${s.skippedCameras}`);
-    console.log(`skipped particle systems:  ${s.skippedParticles}`);
     console.log(`lod groups seen:           ${s.lodGroups}`);
     console.log(`fbx sub-part nodes emitted:${s.fbxSubPartNodes} (multi-node prop children: glass/lids/drawers/arms)`);
     console.log(`mod-target root fallbacks: ${s.modTargetFallbacks}`);

@@ -5,13 +5,7 @@ internal sealed class ConversionStats
 {
     public int PrefabInstancesExpanded;
     public int DirectMeshFilters;
-    public int SkippedSkinned;
-    public int SkippedNonStaticFbx;
     public int SkippedInactive;
-    public int ConvertedLights;
-    public int SkippedLights;
-    public int SkippedCameras;
-    public int SkippedParticles;
     public int SkippedBuiltinUnsupported;
     public int LodGroups;
     public int FbxSubPartNodes;
@@ -29,13 +23,7 @@ internal sealed class ConversionStats
     {
         PrefabInstancesExpanded = 0;
         DirectMeshFilters = 0;
-        SkippedSkinned = 0;
-        SkippedNonStaticFbx = 0;
         SkippedInactive = 0;
-        ConvertedLights = 0;
-        SkippedLights = 0;
-        SkippedCameras = 0;
-        SkippedParticles = 0;
         SkippedBuiltinUnsupported = 0;
         LodGroups = 0;
         FbxSubPartNodes = 0;

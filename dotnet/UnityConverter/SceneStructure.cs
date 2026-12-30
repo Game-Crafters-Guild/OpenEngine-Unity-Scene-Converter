@@ -9,7 +9,7 @@ namespace GameEngine.UnityConverter;
 internal static class SceneStructure
 {
     public static readonly HashSet<string> kWanted =
-        ["1", "4", "224", "23", "33", "137", "1001", "108", "20", "205", "198", "199", "64", "65", "114", "82", "104", "43", "21", "28", "218"];
+        ["1", "4", "224", "23", "33", "1001", "108", "205", "199", "114", "104", "43", "21", "28", .. SkippedComponents.kReports.Keys];
     public static readonly Dictionary<string, string> kBuiltinMeshes = new()
     {
         ["10202"] = "Cube",
@@ -337,7 +337,7 @@ internal static class SceneStructure
         // Pass 4: stripped objects/components alias into expanded instance clones.
         foreach (UnityYamlDoc d in docs)
         {
-            if (!d.Stripped || d.ClassId is not ("4" or "1" or "23" or "33" or "108" or "114" or "205" or "218")) continue;
+            if (!d.Stripped || (d.ClassId is not ("4" or "1" or "23" or "33" or "108" or "114" or "205") && !SkippedComponents.Contains(d.ClassId))) continue;
             if (d.Data == null) continue;
             string? instAnchor = d.Data.Map("m_PrefabInstance")?.Str("fileID");
             string? corr = d.Data.Map("m_CorrespondingSourceObject")?.Str("fileID");
@@ -394,22 +394,10 @@ internal static class SceneStructure
                 }
                 st.AnchorToNode[d.Anchor] = nid;
             }
-            else if (d.ClassId == "137")
-            {
-                if (nid != null) st.AnchorToNode[d.Anchor] = nid;
-                if (nid != null)
-                {
-                    SceneNode? node = st.TryGet(nid);
-                    if (node != null) node.Skinned = true;
-                }
-                G.Stats.SkippedSkinned++;
-            }
             else if (d.ClassId == "108")
             {
                 string? type = LightType(d.Data["m_Type"]);
                 SceneNode? node = nid != null ? st.TryGet(nid) : null;
-                if (type != null && node != null) G.Stats.ConvertedLights++;
-                else G.Stats.SkippedLights++;
                 // A light of another type keeps its values: an instance can change the type.
                 if (node != null)
                 {
@@ -440,27 +428,25 @@ internal static class SceneStructure
                     }
                     st.AnchorToNode[d.Anchor] = nid;
                 }
-            }
-            else if (d.ClassId == "218")
-            {
-                SceneNode? node = nid != null ? st.TryGet(nid) : null;
-                if (node != null)
-                {
-                    node.TerrainEnabled = Truthy01(d.Data["m_Enabled"]);
-                    st.AnchorToNode[d.Anchor] = nid!;
-                }
-            }
-            else if (d.ClassId == "20")
-            {
-                G.Stats.SkippedCameras++;
-            }
-            else if (d.ClassId == "198" || d.ClassId == "199")
-            {
-                G.Stats.SkippedParticles++;
+                // The scripts of the render pipeline are not files of the package.
+                PkgEntry? script = ctx.PkgGet((d.Data.Map("m_Script")?.Str("guid") ?? "").ToLowerInvariant());
+                if (script != null && Truthy01(d.Data["m_Enabled"]) && nid != null)
+                    st.TryGet(nid)?.Problems.Add(("script.leftOut", $"the script {Path.GetFileName(script.AssetPath)} is not converted"));
             }
             else if (d.ClassId == "205")
             {
                 G.Stats.LodGroups++;
+            }
+            else if (SkippedComponents.Contains(d.ClassId))
+            {
+                SceneNode? node = nid != null ? st.TryGet(nid) : null;
+                if (node != null)
+                {
+                    if (d.ClassId == "137") node.Skinned = true;
+                    // A particle system has no switch of its own.
+                    node.SkippedComponents[d.ClassId] = !d.Data.Has("m_Enabled") || Truthy01(d.Data["m_Enabled"]);
+                    st.AnchorToNode[d.Anchor] = nid!;
+                }
             }
         }
 
@@ -720,7 +706,7 @@ internal static class SceneStructure
     private static bool IsRootListed(FileStructure st) =>
         st.InstanceClones?.Values.FirstOrDefault(i => i.RootCloneId == st.RootIds[0]) is { } inst ? IsRootListed(inst.Sub) : !st.IsFbx || st.IsRootListed;
 
-    // True for a component that has no node, such as a collider or a script. A target that no file lists is not one: the
+    // True for a component that has no node, such as a script. A target that no file lists is not one: the
     // caller may take it for the root.
     private static bool IsComponentWithoutNode(FileStructure st, string fileId)
     {
@@ -754,7 +740,7 @@ internal static class SceneStructure
             if (refs.Count == 0 || instance.HasOtherIds) continue;
             foreach (var (anchor, type) in instance.Sub.AnchorTypes)
             {
-                if (type is not ("23" or "33" or "108" or "114" or "218")) continue;
+                if (type is not ("23" or "33" or "108" or "114") && !SkippedComponents.Contains(type)) continue;
                 string alias = NestedId(anchor, instanceId);
                 string? sourceNode = instance.Sub.AnchorToNode.GetValueOrDefault(anchor);
                 string? clone = sourceNode != null ? instance.Map.GetValueOrDefault(sourceNode) : null;
@@ -796,8 +782,7 @@ internal static class SceneStructure
         return rename != null ? Js.ToJsString(rename["value"]) : ctx.PkgGet(guid) != null ? Resolvers.FbxStem(ctx, guid) : $"prefab {guid}";
     }
 
-    // Takes the objects and components that the instance removes out of its clone. A component without a node, such as a
-    // collider, was never converted.
+    // Takes the objects and components that the instance removes out of its clone.
     private static void ApplyRemovals(FileStructure st, FileStructure sub, Dictionary<string, string> map, Dictionary<LodSourceGroup, LodSourceGroup> groupClones,
         YamlMap mod, string instanceId, Action<string> leaveOverrideOut, Func<string, ModelObjectWithoutNode?, bool> isOutdated)
     {
@@ -814,7 +799,7 @@ internal static class SceneStructure
             if (type == "1") node.Active = false;
             else if (type is "23" or "33") RemoveMesh(node);
             else if (type == "108") node.Light = null;
-            else if (type == "218") node.TerrainEnabled = null;
+            else if (type != null) node.SkippedComponents.Remove(type);
         }
     }
 
@@ -1021,7 +1006,7 @@ internal static class SceneStructure
                     (int? Size, Dictionary<int, UnityObjectReference?> Slots) rec = matByTarget[t];
                     materialSeenTargets.Add(t);
                     (string? nodeId, string? type, bool removed, ModelObjectWithoutNode? modelObject) = TargetOf(sub, t);
-                    if (removed || (nodeId == null && IsComponentWithoutNode(sub, t))) continue;
+                    if (removed || (SkippedComponents.Contains(type) && type != "137") || (nodeId == null && IsComponentWithoutNode(sub, t))) continue;
                     if (modelObject?.LevelOf is string levelOf && st.TryGet(map.GetValueOrDefault(levelOf)) is { } near)
                     {
                         foreach ((int slot, UnityObjectReference? reference) in rec.Slots) near.LaterLevelMaterials[(modelObject.Name, slot)] = reference?.Guid;
@@ -1165,10 +1150,10 @@ internal static class SceneStructure
             if (prop == "m_AdditionalLightsShadowResolutionTier") node.UrpShadowTier = double.IsNaN(tier) ? null : tier;
             return;
         }
-        if (type == "218")
+        if (type != null && SkippedComponents.Contains(type))
         {
-            // Null when a prefab in between removed the terrain.
-            if (prop == "m_Enabled" && node.TerrainEnabled != null) node.TerrainEnabled = Truthy01(value);
+            // A prefab in between can have removed the component.
+            if (prop == "m_Enabled" && node.SkippedComponents.ContainsKey(type)) node.SkippedComponents[type] = Truthy01(value);
             return;
         }
         switch (prop)

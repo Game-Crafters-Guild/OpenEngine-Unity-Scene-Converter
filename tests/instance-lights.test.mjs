@@ -34,5 +34,5 @@ test('a light in a nested prefab is reached by its listed id, and by an id that 
     assert.deepEqual(light('Lamp'), { ...kLamp, enabled: 'false' });
     assert.deepEqual(light('ListedOff'), { ...kLamp, enabled: 'false' });
     assert.deepEqual(light('BareLamp'), { ...kLamp, enabled: 'false' }); // the light of BareRemoved is gone
-    assert.deepEqual(report, []);
+    assert.deepEqual(report, ['light.leftOut: Off/Spot, Changed/Spot, NoShadows/Spot, Removed/Spot, SpotToPoint and 6 more: a spot light or an area light is not converted']);
 });

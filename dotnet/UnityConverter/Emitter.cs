@@ -331,7 +331,10 @@ internal static class Emitter
             if (!n.Active) return;
             void LeaveOut(string kind, string reason) => LeftOutParts.Note(kind, st.ObjectPath(nid), reason, nid);
             foreach ((string kind, string reason) in n.Problems) LeaveOut(kind, reason);
-            if (n.TerrainEnabled == true) LeaveOut("terrain.leftOut", "a terrain is not converted, so its ground is missing, with the trees and details on it, if it has any");
+            foreach ((string classId, bool isOn) in n.SkippedComponents)
+                if (isOn) LeaveOut(SkippedComponents.kReports[classId].Kind, SkippedComponents.kReports[classId].Reason);
+            if (n.Light is { Enabled: true, Type: null }) LeaveOut("light.leftOut", "a spot light or an area light is not converted");
+            if (n.MeshRef != null && n.NonStaticFbx) LeaveOut("mesh.leftOut", "a model that is placed without a prefab is converted only when the name of its file starts with SM_");
             var stored = LodSource.UnsupportedBindings(n);
             if (stored.Count > 0) LeaveOut("renderer.embeddedSource", $"{string.Join(", ", stored)}; renderer omitted");
             foreach (string c in n.Children) ReportProblems(c);
@@ -382,11 +385,6 @@ internal static class Emitter
             else
             {
                 k = IsMeshNode(n) || n.Light?.Type != null || n.Children.Any(Keep);
-                if (n.MeshRef != null && n.Skinned)
-                {
-                    // counted at parse
-                }
-                if (n.MeshRef != null && n.NonStaticFbx && !n.Skinned) G.Stats.SkippedNonStaticFbx++;
             }
             keepCache[nid] = k;
             return k;
