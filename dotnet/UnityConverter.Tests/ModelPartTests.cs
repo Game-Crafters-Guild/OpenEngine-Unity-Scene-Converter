@@ -34,4 +34,27 @@ public sealed class ModelPartTests
             "prefab.override: Twins: The converter has no object for the changed m_Materials (Assets/Models/SM_Twins.fbx)",
         ], m_Scene.Report.Where(line => line.StartsWith("prefab.", StringComparison.Ordinal) || line.StartsWith("lodGroup.levelMaterial", StringComparison.Ordinal)));
     }
+
+    [Fact]
+    public void WhatAModelHasInItsFileDecidesWhetherItIsConverted()
+    {
+        var placed = new ConvertedPackage("model-parts", "PlacedModels.unity");
+        Assert.Contains(kPaint, placed.Entities["Boulder"]); // Rock.fbx, a model without a skin
+        Assert.Contains("meshName = \"Rock\"", placed.Entities["Boulder"]);
+        Assert.Contains("position = (0, 1, 0)", placed.Entities["Buckle"]); // the only mesh of SM_Hero.fbx without a skin
+        Assert.Contains("meshName = \"Buckle\"", placed.Entities["Buckle"]);
+        Assert.DoesNotContain("MeshRenderer", placed.Entities["Hero"]);
+        // The root of a model has a known place, and a bone has none.
+        string hero = placed.Entities["Hero"].Split('"')[1];
+        Assert.Contains($"parent=\"{hero}\"", placed.Entities["Stone at the feet"]);
+        Assert.Contains("meshName = \"Rock\"", placed.Entities["Stone at the feet"]);
+        foreach (string name in new[] { "Hat", "Lantern", "Helmet", "Head" }) Assert.False(placed.Entities.ContainsKey(name), name);
+        // Of the two skinned meshes, the cloak of the hero is off, and so is the body of the squire.
+        Assert.Equal(
+        [
+            "mesh.leftOut: Hero/Head/Lantern, Hero/Head/Hat, Guard/Head/Helmet: it is on a bone of a skinned model, and a skinned model is not converted",
+            "mesh.skinned: Hero/SM_Hero, Squire/Cloak, Guard/SM_Hero, Guard/Cloak: a skinned mesh is not converted, so a character, a cloth or another moving model is missing",
+            "light.leftOut: Hero/Head/Lantern: it is on a bone of a skinned model, and a skinned model is not converted",
+        ], placed.Report);
+    }
 }

@@ -69,7 +69,6 @@ public class LeftOutPartsTests
         var scene = new ConvertedPackage("left-out-parts", "SkippedKinds.unity");
         Assert.Equal(
         [
-            "mesh.leftOut: Rock: a model that is placed without a prefab is converted only when the name of its file starts with SM_",
             "mesh.skinned: Hero, GuardWhole: a skinned mesh is not converted, so a character, a cloth or another moving model is missing",
             "light.leftOut: Lamp: a spot light or an area light is not converted",
             "particles.leftOut: Smoke: a particle system is not converted",

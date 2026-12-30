@@ -394,7 +394,8 @@ function makeNode(name) {
         materialRefs: [],     // authoritative scoped source references, in renderer slot order
         laterLevelMaterials: {}, // "<name>/<slot>" -> guid, of the levels that the model has after this mesh
         castMode: 1, receiveShadows: true, rendererEnabled: true,
-        skinned: false, nonStaticFbx: false,
+        skinned: false,
+        isBone: false, // an object of a skinned model that has no mesh of its own
         light: null,          // {type:'directional'|'point', color, intensity, range, shadows, enabled}
         urpShadowTier: null,  // UniversalAdditionalLightData tier (0/1/2 = low/med/high), if present
         skippedComponents: {}, // class id of kSkippedComponents -> is it on
@@ -412,11 +413,16 @@ function cloneNode(n) {
     return c;
 }
 
+// A skinned mesh is not converted: the object goes without it, and the report names the object when the mesh is on.
+function markSkinned(node, isOn = true) {
+    node.skinned = true;
+    node.skippedComponents[137] = isOn;
+}
+
 function assignMeshReference(node, reference, st) {
     node.meshRef = null;
     node.meshName = null;
     node.meshPrimitive = null;
-    node.nonStaticFbx = false;
     if (!reference || String(reference.fileID || '0') === '0') return;
     const fileID = String(reference.fileID);
     if (!/^-?\d+$/.test(fileID)) throw new Error(`Invalid MeshFilter fileID: ${fileID}`);
@@ -1017,7 +1023,7 @@ function parseFbxBinary(buf) {
     return { version, roots };
 }
 
-// Returns { meshes: [{ id, name, meshName, parent, offset, hasParts }], canSplit, objects: [{ id, name, parent, mesh }] }: the
+// Returns { meshes: [{ id, name, meshName, parent, offset, hasParts, isSkinned }], canSplit, objects: [{ id, name, parent, mesh }] }: the
 // mesh-bearing nodes of an FBX, where offset is the node's rest position in the model frame (engine metres) and meshName
 // is the name that the engine gives to the mesh: that of the geometry, or of the node. `objects` are all nodes, also
 // those without a mesh, for which `mesh` is false. Null when the FBX is ASCII or unreadable.
@@ -1052,12 +1058,14 @@ function readFbxMeshNodes(file) {
     };
     const models = new Map(); // id -> { id, name, lclT, pivot, parent, mesh }
     const geometryNames = new Map();
+    const skins = new Set(), skinnedGeometries = new Set();
     for (const o of objects.children) {
         const id = typeof o.props[0] === 'bigint' ? o.props[0].toString() : String(o.props[0]);
         if (o.name === 'Geometry') {
             geometryNames.set(id, String(o.props[1] || '').split('\x00')[0]);
             continue;
         }
+        if (o.name === 'Deformer' && o.props[2] === 'Skin') skins.add(id);
         if (o.name !== 'Model') continue;
         const p70 = o.children.find(c => c.name === 'Properties70');
         models.set(id, {
@@ -1073,7 +1081,8 @@ function readFbxMeshNodes(file) {
         if (c.name !== 'C' || c.props[0] !== 'OO') continue;
         const child = c.props[1].toString(), parent = c.props[2].toString();
         if (models.has(child) && models.has(parent)) models.get(child).parent = parent;
-        if (geometryNames.has(child) && models.has(parent)) Object.assign(models.get(parent), { mesh: true, meshName: geometryNames.get(child) });
+        if (geometryNames.has(child) && models.has(parent)) Object.assign(models.get(parent), { mesh: true, meshName: geometryNames.get(child), geometry: child });
+        if (skins.has(child)) skinnedGeometries.add(parent);
     }
     // Accumulate Lcl Translation down the parent chain; RotationPivot is a
     // per-node geometry offset that does not accumulate to children.
@@ -1094,7 +1103,7 @@ function readFbxMeshNodes(file) {
         if (!m.mesh) continue;
         const a = accLclT(m.id);
         m.offset = [(a[0] + m.pivot[0]) * cm, (a[1] + m.pivot[1]) * cm, (a[2] + m.pivot[2]) * cm];
-        out.push({ id: m.id, name: m.name, meshName: m.meshName || m.name, parent: m.parent, offset: m.offset, hasParts: !!m.hasParts });
+        out.push({ id: m.id, name: m.name, meshName: m.meshName || m.name, parent: m.parent, offset: m.offset, hasParts: !!m.hasParts, isSkinned: skinnedGeometries.has(m.geometry) });
     }
     // A model with named geometry (e.g. "Mesh.011") stays whole: several nodes can have one name there.
     return { meshes: out, canSplit: ![...geometryNames.values()].some(Boolean), objects: [...models.values()].map(({ id, name, parent, mesh }) => ({ id, name, parent, mesh })) };
@@ -1116,20 +1125,18 @@ function buildFileStructure(ctx, unityGuid, stack) {
         const root = makeNode(stem);
         root.meshRef = { guid: unityGuid, fileID: null };
         root.meshName = stem;
-        // Synty convention: SM_* = static mesh; anything else (Chr_, SK_,
-        // FX_ ...) is character/FX content — out of scope for v1.
-        root.nonStaticFbx = !/^sm_/i.test(stem);
         const st = {
             isFbx: true,
             sourceGuid: unityGuid, documents: new Map(), lodGroups: [], anchorToLodGroup: new Map(), unsupportedStructuralOperations: [],
             nodes: new Map([[root.id, root]]),
             anchorToNode: new Map(), anchorTypes: new Map(),
-            objectsWithoutNode: new Map(), // id -> { name, type, levelOf }: levelOf is the node of the mesh that a later level belongs to
+            // id -> { name, type, levelOf, isBone }: levelOf is the node of the mesh that a later level belongs to
+            objectsWithoutNode: new Map(),
             hasPartIds: false, hasAllIds: false, // set when the ids below the root are known, and when none is missing
             rootIds: [root.id], removedIds: new Set(),
         };
         const parts = []; // { id, name, nodeId, isBody, hasParts } of each mesh
-        const scan = root.nonStaticFbx ? null : scanFbxMeshNodes(pkgEntry);
+        const scan = scanFbxMeshNodes(pkgEntry);
         // Split a multi-node prop into root + one child per extra mesh node so
         // the sub-parts (glass, lids, drawers, telescope tube) are emitted. Each
         // child binds its named submesh (Mesh.Name == FBX node name) at the rest
@@ -1151,29 +1158,33 @@ function buildFileStructure(ctx, unityGuid, stack) {
                 // Of a mesh with levels, the body is level 0, also when the file lists a later level first.
                 const [, base] = /^(.+)_LOD\d+$/i.exec(found.name) ?? [];
                 const rootScan = (base && meshes.find(n => n.name.toLowerCase() === `${base}_lod0`.toLowerCase())) || found;
-                root.meshName = rootScan.meshName;
-                parts.push({ id: rootScan.id, name: rootScan.name, nodeId: root.id, isBody: true });
-                for (const sn of canSplit ? meshes : []) {
-                    if (sn === rootScan || kFbxAuxNodeRe.test(sn.name)) continue;
+                // The object of a skinned model has no mesh of its own: an instance can switch off each skinned mesh.
+                const body = rootScan.isSkinned ? null : rootScan, bodyOffset = body?.offset ?? [0, 0, 0];
+                if (body) {
+                    root.meshName = body.meshName;
+                    parts.push({ id: body.id, name: body.name, nodeId: root.id, isBody: true });
+                } else root.meshRef = null;
+                for (const sn of canSplit || !body ? meshes : []) {
+                    if (sn === body || (sn !== rootScan && kFbxAuxNodeRe.test(sn.name))) continue;
                     const child = makeNode(sn.name);
                     child.meshRef = { guid: unityGuid, fileID: null };
                     child.meshName = sn.meshName;
-                    child.nonStaticFbx = false;
+                    if (sn.isSkinned) markSkinned(child);
                     child.pos = [
-                        -(sn.offset[0] - rootScan.offset[0]),
-                        sn.offset[1] - rootScan.offset[1],
-                        sn.offset[2] - rootScan.offset[2],
+                        -(sn.offset[0] - bodyOffset[0]),
+                        sn.offset[1] - bodyOffset[1],
+                        sn.offset[2] - bodyOffset[2],
                     ];
                     child.father = root.id;
                     child.order = st.nodes.size;
                     st.nodes.set(child.id, child);
                     root.children.push(child.id);
                     parts.push({ id: sn.id, name: sn.name, nodeId: child.id, hasParts: sn.hasParts });
-                    stats.fbxSubPartNodes++;
+                    if (!sn.isSkinned) stats.fbxSubPartNodes++;
                 }
             }
         }
-        indexModelIds(st, pkgEntry, scan?.objects, parts);
+        indexModelIds(st, pkgEntry, scan?.objects, parts, !!scan?.meshes.some(mesh => mesh.isSkinned));
         ctx.structureCache.set(unityGuid, st);
         return st;
     }
@@ -1308,7 +1319,11 @@ function buildFileStructure(ctx, unityGuid, stack) {
             else noteLeftOut('lodGroup.leftOut', assetPath, `Unresolved stripped LODGroup ${d.anchor}`);
             continue;
         }
-        const subNodeId = targetOf(inst.sub, corr).nodeId;
+        const { nodeId: subNodeId, object } = targetOf(inst.sub, corr);
+        if (object?.isBone) {
+            st.anchorToNode.set(d.anchor, boneNode(st, inst, object.name));
+            continue;
+        }
         const component = d.classId !== '4' && d.classId !== '1';
         const cloneId = subNodeId ? inst.map.get(subNodeId)
             : (!component || (inst.sub.isFbx && inst.sub.nodes.size === 1)) ? inst.rootCloneId : null;
@@ -1378,9 +1393,10 @@ function buildFileStructure(ctx, unityGuid, stack) {
         else if (isSkipped(d.classId)) {
             const node = st.nodes.get(nid);
             if (node) {
-                if (d.classId === '137') node.skinned = true;
                 // A particle system has no switch of its own.
-                node.skippedComponents[d.classId] = truthy01(d.data.m_Enabled ?? 1);
+                const isOn = truthy01(d.data.m_Enabled ?? 1);
+                if (d.classId === '137') markSkinned(node, isOn);
+                else node.skippedComponents[d.classId] = isOn;
                 st.anchorToNode.set(d.anchor, nid);
             }
         }
@@ -1417,6 +1433,20 @@ function buildFileStructure(ctx, unityGuid, stack) {
 
     ctx.structureCache.set(unityGuid, st);
     return st;
+}
+
+// The node of a bone, for the objects that the file attaches to it. The converter does not know the place of a bone.
+function boneNode(st, inst, name) {
+    inst.bones ??= new Map();
+    if (!inst.bones.has(name)) {
+        const node = makeNode(name);
+        node.isBone = true;
+        node.father = inst.rootCloneId;
+        node.order = st.nodes.size;
+        st.nodes.set(node.id, node);
+        inst.bones.set(name, node.id);
+    }
+    return inst.bones.get(name);
 }
 
 // Objects that are above each other in a circle hang below no root. The first one that is found becomes a root.
@@ -1481,7 +1511,7 @@ function modelObjectPaths(objects, keepsTop) {
 
 // The nodes of the ids that a model gives to its objects, and the names of the objects that have no node. An older model
 // lists its ids. A newer one does not, and its ids come from `objects`; without them only the ids at the root are known.
-function indexModelIds(st, entry, objects, parts) {
+function indexModelIds(st, entry, objects, parts, isSkinned) {
     const { ids, hasNewerIds, keepsTop } = readModelIds(entry);
     const index = (id, type, nodeId) => { st.anchorToNode.set(id, nodeId); st.anchorTypes.set(id, type); };
     const indexObject = (id, type, name, part) => {
@@ -1490,7 +1520,8 @@ function indexModelIds(st, entry, objects, parts) {
         if (part && (RENDERER_CLASSES[type] || (type === '1' && !part.isBody && !part.hasParts))) return index(id, type, part.nodeId);
         const [, base] = /^(.+)_LOD\d+$/i.exec(name) ?? [];
         const near = base && RENDERER_CLASSES[type] && parts.find(p => [base, `${base}_LOD0`].some(first => p.name.toLowerCase() === first.toLowerCase()));
-        st.objectsWithoutNode.set(id, { name, type, levelOf: near ? near.nodeId : null });
+        const isBone = isSkinned && !part && (type === '1' || type === '4');
+        st.objectsWithoutNode.set(id, { name, type, levelOf: near ? near.nodeId : null, isBone });
     };
     const paths = hasNewerIds && objects ? modelObjectPaths(objects, keepsTop) : null;
     st.hasPartIds = !!paths;
@@ -2170,6 +2201,15 @@ function emitAmbientLightLines(rs, verbose) {
     return out;
 }
 
+// Without its model, a hat or a lamp on a bone would lie at the feet of the missing character.
+function leaveOutOnBone(node, leaveOut) {
+    const reason = 'it is on a bone of a skinned model, and a skinned model is not converted';
+    if ((node.meshRef?.guid || node.meshPrimitive) && !node.skinned && node.rendererEnabled) leaveOut('mesh.leftOut', reason);
+    if (node.light?.enabled && node.light.type) leaveOut('light.leftOut', reason);
+    removeMesh(node);
+    node.light = null;
+}
+
 function emitScene(ctx, st, sceneName) {
     const out = [];
     out.push(`[scene name="${sanitizeName(sceneName)}" version=1]`);
@@ -2188,20 +2228,20 @@ function emitScene(ctx, st, sceneName) {
     // keep = has a (convertible) mesh or light, or any descendant kept.
     const keepCache = new Map();
     // An object that is switched off is not in the scene, so nothing is missing there.
-    const reportProblems = (nid) => {
+    const reportProblems = (nid, isOnBone = false) => {
         const n = st.nodes.get(nid);
         if (!n.active) return;
         const leaveOut = (kind, reason) => noteLeftOut(kind, objectPath(st, nid), reason, nid);
         for (const { kind, reason } of n.problems) leaveOut(kind, reason);
+        if (isOnBone) leaveOutOnBone(n, leaveOut);
         for (const [classId, isOn] of Object.entries(n.skippedComponents)) if (isOn) leaveOut(...kSkippedComponents[classId]);
         if (n.light?.enabled && !n.light.type) leaveOut('light.leftOut', 'a spot light or an area light is not converted');
-        if (n.meshRef?.guid && n.nonStaticFbx) leaveOut('mesh.leftOut', 'a model that is placed without a prefab is converted only when the name of its file starts with SM_');
         const stored = lodSource.unsupportedBindings(n);
         if (stored.length) leaveOut('renderer.embeddedSource', `${stored.join(', ')}; renderer omitted`);
-        n.children.forEach(reportProblems);
+        for (const child of n.children) reportProblems(child, isOnBone || n.isBone);
     };
-    st.rootIds.forEach(reportProblems);
-    const hasMesh = (n) => !lodSource.unsupportedBindings(n).length && ((n.meshRef?.guid && !n.skinned && !n.nonStaticFbx) || n.meshPrimitive);
+    for (const root of st.rootIds) reportProblems(root);
+    const hasMesh = (n) => !lodSource.unsupportedBindings(n).length && ((n.meshRef?.guid && !n.skinned) || n.meshPrimitive);
     // The asset of an object's mesh and the name of the mesh in it. Null when one is missing, and the report names the object.
     const meshOf = (n) => {
         const { guid, fileID } = n.meshRef, where = objectPath(st, n.id);

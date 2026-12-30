@@ -23,6 +23,7 @@ internal static class FbxScanner
         public string? Parent;
         public double[] Offset = [0, 0, 0];
         public bool HasParts; // another mesh is below it
+        public bool IsSkinned;
     }
 
     /// A node of a model, with or without a mesh.
@@ -177,6 +178,7 @@ internal static class FbxScanner
         public bool Mesh;
         public string MeshName = "";
         public bool HasParts;
+        public string? Geometry;
         public double[]? Offset;
     }
 
@@ -232,6 +234,8 @@ internal static class FbxScanner
         var models = new Dictionary<string, Model>();
         var modelOrder = new List<string>();
         var geometryNames = new Dictionary<string, string>();
+        var skins = new HashSet<string>();
+        var skinnedGeometries = new HashSet<string>();
         foreach (FbxNode o in objects.Children)
         {
             string id = o.Props.Count > 0 ? PropIdString(o.Props[0]) : "undefined";
@@ -240,6 +244,7 @@ internal static class FbxScanner
                 geometryNames[id] = (o.Props.Count > 1 ? Js.ToJsString(o.Props[1] ?? "") : "").Split('\0')[0];
                 continue;
             }
+            if (o.Name == "Deformer" && o.Props.Count > 2 && (o.Props[2] as string) == "Skin") skins.Add(id);
             if (o.Name != "Model") continue;
             FbxNode? p70 = o.Children.FirstOrDefault(c => c.Name == "Properties70");
             var model = new Model
@@ -264,7 +269,9 @@ internal static class FbxScanner
                 {
                     owner.Mesh = true;
                     owner.MeshName = meshName;
+                    owner.Geometry = child;
                 }
+                if (skins.Contains(child)) skinnedGeometries.Add(parent);
             }
         }
         var accCache = new Dictionary<string, double[]>();
@@ -288,7 +295,8 @@ internal static class FbxScanner
             if (!m.Mesh) continue;
             double[] a = AccLclT(m.Id);
             m.Offset = [(a[0] + m.Pivot[0]) * cm, (a[1] + m.Pivot[1]) * cm, (a[2] + m.Pivot[2]) * cm];
-            result.Add(new MeshNode { Id = m.Id, Name = m.Name, MeshName = m.MeshName.Length > 0 ? m.MeshName : m.Name, Parent = m.Parent, Offset = m.Offset, HasParts = m.HasParts });
+            result.Add(new MeshNode { Id = m.Id, Name = m.Name, MeshName = m.MeshName.Length > 0 ? m.MeshName : m.Name, Parent = m.Parent, Offset = m.Offset, HasParts = m.HasParts,
+                IsSkinned = m.Geometry != null && skinnedGeometries.Contains(m.Geometry) });
         }
         return new Scan
         {

@@ -312,6 +312,16 @@ internal static class Emitter
         public required EmittedCounts Emitted;
     }
 
+    // Without its model, a hat or a lamp on a bone would lie at the feet of the missing character.
+    private static void LeaveOutOnBone(SceneNode node, Action<string, string> leaveOut)
+    {
+        const string kReason = "it is on a bone of a skinned model, and a skinned model is not converted";
+        if ((node.MeshRef != null || node.MeshPrimitive != null) && !node.Skinned && node.RendererEnabled) leaveOut("mesh.leftOut", kReason);
+        if (node.Light is { Enabled: true, Type: not null }) leaveOut("light.leftOut", kReason);
+        SceneStructure.RemoveMesh(node);
+        node.Light = null;
+    }
+
     public static EmitResult EmitScene(Ctx ctx, FileStructure st, string sceneName)
     {
         var output = new List<string>
@@ -325,22 +335,22 @@ internal static class Emitter
 
         var keepCache = new Dictionary<string, bool>();
         // An object that is switched off is not in the scene, so nothing is missing there.
-        void ReportProblems(string nid)
+        void ReportProblems(string nid, bool isOnBone)
         {
             SceneNode n = st.Get(nid);
             if (!n.Active) return;
             void LeaveOut(string kind, string reason) => LeftOutParts.Note(kind, st.ObjectPath(nid), reason, nid);
             foreach ((string kind, string reason) in n.Problems) LeaveOut(kind, reason);
+            if (isOnBone) LeaveOutOnBone(n, LeaveOut);
             foreach ((string classId, bool isOn) in n.SkippedComponents)
                 if (isOn) LeaveOut(SkippedComponents.kReports[classId].Kind, SkippedComponents.kReports[classId].Reason);
             if (n.Light is { Enabled: true, Type: null }) LeaveOut("light.leftOut", "a spot light or an area light is not converted");
-            if (n.MeshRef != null && n.NonStaticFbx) LeaveOut("mesh.leftOut", "a model that is placed without a prefab is converted only when the name of its file starts with SM_");
             var stored = LodSource.UnsupportedBindings(n);
             if (stored.Count > 0) LeaveOut("renderer.embeddedSource", $"{string.Join(", ", stored)}; renderer omitted");
-            foreach (string c in n.Children) ReportProblems(c);
+            foreach (string c in n.Children) ReportProblems(c, isOnBone || n.IsBone);
         }
-        foreach (string r in st.RootIds) ReportProblems(r);
-        bool HasMesh(SceneNode n) => LodSource.UnsupportedBindings(n).Count == 0 && ((n.MeshRef != null && !n.Skinned && !n.NonStaticFbx) || n.MeshPrimitive != null);
+        foreach (string r in st.RootIds) ReportProblems(r, isOnBone: false);
+        bool HasMesh(SceneNode n) => LodSource.UnsupportedBindings(n).Count == 0 && ((n.MeshRef != null && !n.Skinned) || n.MeshPrimitive != null);
         // The asset of an object's mesh and the name of the mesh in it. Null when one is missing, and the report names the object.
         (AssetRef Ref, string Name)? MeshOf(SceneNode n)
         {
