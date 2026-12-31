@@ -54,6 +54,16 @@ test('an entry says what it means for the scene, in words for a user, and how ma
         ['changed: References in prefab files', 3]]);
 });
 
+test('an entry about parts that are left out gives the paths and the reason apart, and another entry has only its detail', () => {
+    const mesh = entries.find(entry => entry.kind === 'mesh.leftOut');
+    assert.deepEqual([mesh.where, mesh.reason], ['Group/Broken1, Group/Broken2, Group/Broken3, Group/Broken4, Group/Broken5 and 1 more',
+        'Assets/Meshes/Broken.asset: Unsupported Unity Mesh version']);
+    for (const { detail, where, reason } of entries) assert.equal(detail, `${where}: ${reason}`);
+    const settings = convertPackage('foliage-and-fades', 'FoliageAndFades.unity').entries.filter(entry => entry.kind === 'material');
+    assert.ok(settings.length > 0);
+    for (const entry of settings) assert.equal('where' in entry || 'reason' in entry, false, entry.detail);
+});
+
 test('objects that share a name, a path and a reason count as the number of them', () => {
     const { entries: twins } = convertPackage('left-out-parts', 'SameNames.unity'), stored = 'a00000000000000000000000000000f1';
     assert.deepEqual(twins.map(({ title, count, detail }) => [title, count, detail]), [

@@ -1,7 +1,11 @@
 namespace GameEngine.UnityConverter;
 
+/// The two halves of a line about parts that are left out: the paths of the first ones with the number of the others,
+/// and the reason.
+internal sealed record DroppedParts(string Where, string Reason);
+
 /// One line of the report. `Count` is how many objects, assets or settings the line is about.
-internal readonly record struct ReportEntry(string Kind, string Effect, string Title, int Count, string Detail);
+internal readonly record struct ReportEntry(string Kind, string Effect, string Title, int Count, string Detail, DroppedParts? Parts);
 
 /// The kinds of the report and the order of its lines — port of convert.js kReportKinds / reportEntries.
 internal static class ReportKinds
@@ -32,8 +36,9 @@ internal static class ReportKinds
     // The entries of the report, each line once: missing content first, then changed content, then notes.
     public static List<ReportEntry> Entries()
     {
-        var linesByKind = s_Kinds.ToDictionary(k => k.Kind, _ => new SortedDictionary<string, int>(StringComparer.Ordinal));
-        foreach ((string kind, string detail, int count) in G.DroppedSettings) linesByKind[kind][detail] = count;
-        return [.. s_Kinds.SelectMany(k => linesByKind[k.Kind].Select(line => new ReportEntry(k.Kind, k.Effect, k.Title, line.Value, line.Key)))];
+        var linesByKind = s_Kinds.ToDictionary(k => k.Kind, _ => new SortedDictionary<string, (int Count, DroppedParts? Parts)>(StringComparer.Ordinal));
+        foreach ((string kind, string detail, int count, DroppedParts? parts) in G.DroppedSettings) linesByKind[kind][detail] = (count, parts);
+        return [.. s_Kinds.SelectMany(k => linesByKind[k.Kind]
+            .Select(line => new ReportEntry(k.Kind, k.Effect, k.Title, line.Value.Count, line.Key, line.Value.Parts)))];
     }
 }
