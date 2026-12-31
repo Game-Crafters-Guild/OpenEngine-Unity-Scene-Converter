@@ -513,7 +513,7 @@ All fixtures are synthetic; no licensed asset data is distributed.
 - A model that is placed without a prefab: converted only when the name of its file
   starts with `SM_`. The report names the others.
 - Not in the report: a component of another class, for example a joint, a wheel
-  collider, cloth or 2D physics, a script whose file is not in the package, a
+  collider or 2D physics, a script whose file is not in the package, a
   component of an object in a canvas, and the lights and cameras inside a model file.
   A script that a prefab instance removes or switches off is still in it.
 - Additional-light (point/spot) shadows: `--local-shadows` picks the policy.
