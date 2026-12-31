@@ -52,6 +52,15 @@ public class StoppedRunTests
     }
 
     [Fact]
+    public void AWrongArgumentIsNamed()
+    {
+        Assert.Equal("Unknown arg: stray", ReasonOf(Run("stray", "--json").Stdout));
+        string gone = Path.Combine(Path.GetTempPath(), "gone");
+        Assert.Equal($"'{gone}' is not a .unitypackage file and not the folder of an extracted package",
+            ReasonOf(Run("--pkg", gone, "--scene", "Alpha.unity", "--json").Stdout));
+    }
+
+    [Fact]
     public void WithoutJsonOnlyStderrHasTheReason()
     {
         string other = Path.Combine(Path.GetTempPath(), "notes.txt");

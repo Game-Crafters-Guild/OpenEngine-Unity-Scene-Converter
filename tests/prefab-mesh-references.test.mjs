@@ -119,7 +119,7 @@ function fixture(t) {
     const ctx=()=>({pkg:buildPackageIndex(pkg),structureCache:new Map(),assetDb:null,
         modelSeedDir:path.join(dir,'project','assets','Models_Unity'),projectDir:path.join(dir,'project'),
         matOutDir:path.join(dir,'project','assets','Materials_Unity'),
-        materialCache:new Map([[G.matA,{path:'Materials/A.material',guid:'a'}],[G.matB,{path:'Materials/B.material',guid:'b'}]]),
+        materialCache:new Map([[G.matA,{ref:{path:'Materials/A.material',guid:'a'},lostTextures:[]}],[G.matB,{ref:{path:'Materials/B.material',guid:'b'},lostTextures:[]}]]),
         matHide:new Map(),verbose:false,renderSettings:null,volumeOverrides:null,outputSet:new Set(),outputs:[]});
     return{dir,put,ctx};
 }

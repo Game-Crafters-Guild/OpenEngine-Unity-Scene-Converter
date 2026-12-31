@@ -32,8 +32,10 @@ test('a change of a model with ids of the older kind goes to the object that the
     assert.equal([...entities.keys()].some(name => name.startsWith('ChestOff') || name === 'SM_Chest_Lock'), false); // off
     assert.match(entities.get('Chest'), /position = \(2, 0, 0\)[^]*rotation = \(0, 0, 0, 1\)[^]*shadowCasting = Off/);
     assert.doesNotMatch(entities.get('Chest'), /material/);
-    // The lid keeps its place. It has a part, so it stays when it is switched off: the report names both.
-    assert.match(entities.get('SM_Chest_Lid'), /position = \(0, 1, 0\)[^]*material = \[path="Materials_Unity\/Paint__/);
+    // The lid of this chest is off, and so is the handle on it. The strongbox has both.
+    const idOf = name => /^id="([^"]+)"/.exec(entities.get(name))[1];
+    assert.match(entities.get('SM_Chest_Lid'), new RegExp(`parent="${idOf('Strongbox')}"[^]*position = \\(0, 1, 0\\)`));
+    assert.match(entities.get('SM_Chest_Handle'), new RegExp(`parent="${idOf('SM_Chest_Lid')}"[^]*position = \\(0, 0.1, 0\\)`));
     assert.match(entities.get('Stool'), /position = \(4, 0, 0\)[^]*enabled = false/);
 });
 
@@ -44,14 +46,13 @@ test('an object with another name keeps its mesh', () => {
 });
 
 test('a model whose objects are above each other converts', () => {
-    assert.equal(entities.has('Knot') && entities.has('SM_Knot_End'), true);
+    assert.match(entities.get('Knot'), /meshName = "SM_Knot_End"/);
+    assert.match(entities.get('SM_Knot'), /meshName = "SM_Knot"/);
 });
 
 test('a change that names no object is left out and named, and one that the converter does not use is not named', () => {
     assert.match(entities.get('Unchanged'), /position = \(0, 0, 0\)/);
     assert.deepEqual(report, [
-        'prefab.override: Chest: The converter has no object for the changed m_IsActive of SM_Chest_Lid (Assets/Models/SM_Chest.fbx)',
-        'prefab.override: Chest: The converter has no object for the changed m_LocalPosition.y of SM_Chest_Lock (Assets/Models/SM_Chest.fbx)',
         'prefab.override: Unchanged: The converter has no object for the changed m_IsActive (Assets/Prefabs/Lantern.prefab)',
         'prefab.override: Unchanged: The converter has no object for the changed m_LocalPosition.y (Assets/Prefabs/Lantern.prefab)',
         'prefab.override: Unchanged: The converter has no object for the changed m_Materials (Assets/Prefabs/Lantern.prefab)',

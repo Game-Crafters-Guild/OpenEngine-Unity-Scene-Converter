@@ -1,0 +1,226 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &1000
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 919132149155446097, guid: 90000000000000000000000000000014, type: 3}
+      propertyPath: m_Name
+      value: Crane
+      objectReference: {fileID: 0}
+    - target: {fileID: 6413430945410268847, guid: 90000000000000000000000000000014, type: 3}
+      propertyPath: m_Name
+      value: First arm
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: 90000000000000000000000000000014, type: 3}
+--- !u!4 &1100 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -971658082878048829, guid: 90000000000000000000000000000014, type: 3}
+  m_PrefabInstance: {fileID: 1000}
+--- !u!1 &1200
+GameObject:
+  m_Name: Bell
+  m_IsActive: 1
+--- !u!4 &1201
+Transform:
+  m_GameObject: {fileID: 1200}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 1}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 1100}
+--- !u!33 &1202
+MeshFilter:
+  m_GameObject: {fileID: 1200}
+  m_Mesh: {fileID: 10207, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!23 &1203
+MeshRenderer:
+  m_GameObject: {fileID: 1200}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_Materials:
+  - {fileID: 0}
+--- !u!4 &1300 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -4955143553801234120, guid: 90000000000000000000000000000014, type: 3}
+  m_PrefabInstance: {fileID: 1000}
+--- !u!1 &1400
+GameObject:
+  m_Name: Cup
+  m_IsActive: 1
+--- !u!4 &1401
+Transform:
+  m_GameObject: {fileID: 1400}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 1300}
+--- !u!33 &1402
+MeshFilter:
+  m_GameObject: {fileID: 1400}
+  m_Mesh: {fileID: 10207, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!23 &1403
+MeshRenderer:
+  m_GameObject: {fileID: 1400}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_Materials:
+  - {fileID: 0}
+--- !u!1001 &2000
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 919132149155446097, guid: 90000000000000000000000000000014, type: 3}
+      propertyPath: m_Name
+      value: Moved crane
+      objectReference: {fileID: 0}
+    - target: {fileID: -4651333254845792016, guid: 90000000000000000000000000000014, type: 3}
+      propertyPath: m_Name
+      value: Moved hook
+      objectReference: {fileID: 0}
+    - target: {fileID: 6413430945410268847, guid: 90000000000000000000000000000014, type: 3}
+      propertyPath: m_Name
+      value: Moved arm
+      objectReference: {fileID: 0}
+    - target: {fileID: -971658082878048829, guid: 90000000000000000000000000000014, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 3
+      objectReference: {fileID: 0}
+    - target: {fileID: -6346724627244743274, guid: 90000000000000000000000000000014, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: 90000000000000000000000000000014, type: 3}
+--- !u!1001 &3000
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 919132149155446097, guid: 90000000000000000000000000000014, type: 3}
+      propertyPath: m_Name
+      value: Bare crane
+      objectReference: {fileID: 0}
+    - target: {fileID: -4651333254845792016, guid: 90000000000000000000000000000014, type: 3}
+      propertyPath: m_Name
+      value: Hidden hook
+      objectReference: {fileID: 0}
+    - target: {fileID: 6413430945410268847, guid: 90000000000000000000000000000014, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -6346724627244743274, guid: 90000000000000000000000000000014, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: 90000000000000000000000000000014, type: 3}
+--- !u!1001 &4000
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 919132149155446097, guid: 90000000000000000000000000000015, type: 3}
+      propertyPath: m_Name
+      value: Fern
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 90000000000000000000000000000015, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 7
+      objectReference: {fileID: 0}
+    - target: {fileID: -5419575119416213464, guid: 90000000000000000000000000000015, type: 3}
+      propertyPath: m_Materials.Array.data[0]
+      value: 
+      objectReference: {fileID: 2100000, guid: 90000000000000000000000000000008, type: 2}
+  m_SourcePrefab: {fileID: 100100000, guid: 90000000000000000000000000000015, type: 3}
+--- !u!1001 &4100
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 919132149155446097, guid: 90000000000000000000000000000015, type: 3}
+      propertyPath: m_Name
+      value: Fern with a cup
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: 90000000000000000000000000000015, type: 3}
+--- !u!4 &4200 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 90000000000000000000000000000015, type: 3}
+  m_PrefabInstance: {fileID: 4100}
+--- !u!1 &4300
+GameObject:
+  m_Name: Second cup
+  m_IsActive: 1
+--- !u!4 &4301
+Transform:
+  m_GameObject: {fileID: 4300}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 4200}
+--- !u!33 &4302
+MeshFilter:
+  m_GameObject: {fileID: 4300}
+  m_Mesh: {fileID: 10207, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!23 &4303
+MeshRenderer:
+  m_GameObject: {fileID: 4300}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_Materials:
+  - {fileID: 0}
+--- !u!1001 &5000
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 919132149155446097, guid: 90000000000000000000000000000016, type: 3}
+      propertyPath: m_Name
+      value: Shrub
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: 90000000000000000000000000000016, type: 3}
+--- !u!1001 &6000
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 919132149155446097, guid: 90000000000000000000000000000017, type: 3}
+      propertyPath: m_Name
+      value: Rocks
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: 90000000000000000000000000000017, type: 3}
+--- !u!1001 &7000
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications: []
+  m_SourcePrefab: {fileID: 100100000, guid: 90000000000000000000000000000018, type: 3}
+--- !u!4 &7100 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 8251713953976723019, guid: 90000000000000000000000000000018, type: 3}
+  m_PrefabInstance: {fileID: 7000}
+--- !u!1 &7200
+GameObject:
+  m_Name: Yard bell
+  m_IsActive: 1
+--- !u!4 &7201
+Transform:
+  m_GameObject: {fileID: 7200}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 7100}
+--- !u!33 &7202
+MeshFilter:
+  m_GameObject: {fileID: 7200}
+  m_Mesh: {fileID: 10207, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!23 &7203
+MeshRenderer:
+  m_GameObject: {fileID: 7200}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_Materials:
+  - {fileID: 0}

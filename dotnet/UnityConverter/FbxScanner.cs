@@ -4,33 +4,31 @@ using System.Text.RegularExpressions;
 
 namespace GameEngine.UnityConverter;
 
-/// Binary-FBX node-table scanner — port of the convert.js multi-node prop
-/// recovery. Reads the Objects/Connections/GlobalSettings node table (never
-/// the geometry payloads) and returns the mesh-bearing nodes with their rest
-/// model-frame offsets. An ASCII or unreadable FBX has no nodes.
+/// Binary-FBX node-table scanner — port of the convert.js one. One FBX has several objects when a prop has parts, levels or
+/// colliders. The scanner reads the table of the objects (never the geometry payloads), so that the converter makes one object
+/// for each of them, with the name, the parent and the transform that the source shows. An ASCII or unreadable FBX has no nodes.
 internal static class FbxScanner
 {
     public const double kFbxCmToMeters = 0.01;
-    public static readonly Regex kFbxAuxNodeRe = new(
-        @"(_LOD[0-9]+$|^UCX_|^UBX_|^USP_|^UCP_|_?collider$|_?collision$)",
-        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    public static readonly Regex kFbxColliderRe = new(
+        "(^UCX_|^UBX_|^USP_|^UCP_|collider$|collision$)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
     private static readonly Regex kSkinInTextFbxRe = new(@"^\s*Deformer:.*""Skin""", RegexOptions.Multiline | RegexOptions.Compiled);
 
     public sealed class MeshNode
     {
         public required string Id;
         public required string Name;
-        public required string MeshName; // the name that the engine gives to the mesh: that of the geometry, or of the node
+        public required string MeshName; // the name that the engine gives to the mesh: that of the geometry, or of the first node with it
         public required string Geometry;
-        public string? Parent;
-        public double[] Offset = [0, 0, 0];
-        public bool HasParts; // another mesh is below it
         public bool IsSkinned;
-        public bool IsOnBone; // or below a turned mesh of a skinned model: the offset is not its place
     }
 
+    /// A transform in the parent, in the frame of the engine.
+    public sealed record Place(double[] Pos, double[] Rot, double[] Scale);
+
     /// A node of a model, with or without a mesh.
-    public sealed record ModelObject(string Id, string Name, string? Parent, bool HasMesh);
+    public sealed record ModelObject(string Id, string Name, string? Parent, bool HasMesh, Place Place);
 
     /// The nodes of a model.
     public sealed class Scan
@@ -39,8 +37,6 @@ internal static class FbxScanner
         public List<ModelObject>? Objects; // null when the file is not readable
         public bool IsSkinned;
         public bool HasAllMeshes; // an older file has its meshes in the nodes of the objects, and they are not read
-        // A model with named geometry (e.g. "Mesh.011") stays whole: several nodes can have one name there.
-        public bool CanSplit;
         // Id of a mesh -> name of its node; see Resolvers.ModelMeshName.
         public Dictionary<string, string>? NodeNames;
     }
@@ -138,7 +134,7 @@ internal static class FbxScanner
                         q += 12;
                         props.Add(null);
                         int elem = t switch { 'f' => 4, 'd' => 8, 'l' => 8, 'i' => 4, 'b' => 1, _ => 0 };
-                        q += enc == 1 ? clen : n * (uint)elem;
+                        q += enc == 1 ? clen : (long)n * elem;
                         break;
                     }
                     default:
@@ -177,15 +173,50 @@ internal static class FbxScanner
     {
         public required string Id;
         public required string Name;
-        public double[] LclT = [0, 0, 0];
-        public double[] Pivot = [0, 0, 0];
-        public bool IsTurned;
+        public required Transform Transform;
         public string? Parent;
         public bool Mesh;
         public string MeshName = "";
-        public bool HasParts;
         public string? Geometry;
-        public double[]? Offset;
+    }
+
+    // The transform of an object, in the units of the file. The engine moves an object to its pivot when it turns and scales
+    // about the same point; Pivot is that point, and zero for another object. The children are measured from it.
+    private sealed record Transform(double[] Pos, double[] Rot, double[] Scale, double[] Pivot);
+
+    // The axes of each FBX rotation order, by its number: the first one turns first.
+    private static readonly string[] kRotationOrders = ["xyz", "xzy", "yzx", "yxz", "zxy", "zyx"];
+
+    private static double[] FbxQuat(double[] angles, string order = "xyz")
+    {
+        double[] rot = [0, 0, 0, 1];
+        foreach (char axis in order)
+        {
+            int i = "xyz".IndexOf(axis);
+            double half = angles[i] * Math.PI / 360;
+            double[] turn = [0, 0, 0, Math.Cos(half)];
+            turn[i] = Math.Sin(half);
+            rot = Emitter.QMul(turn, rot);
+        }
+        return rot;
+    }
+
+    private static Transform ReadTransform(FbxNode? p70)
+    {
+        object? Prop(string key, int i) =>
+            p70?.Children.FirstOrDefault(c => c.Props.Count > 0 && (c.Props[0] as string) == key)?.Props.ElementAtOrDefault(i);
+        double[] Vec3(string key, double fallback = 0) =>
+            [.. Enumerable.Range(4, 3).Select(i => Prop(key, i) is double value && double.IsFinite(value) ? value : fallback)];
+
+        double[] turnPivot = Vec3("RotationPivot"), scalePivot = Vec3("ScalingPivot"), scaleOffset = Vec3("ScalingOffset"), scale = Vec3("Lcl Scaling", 1);
+        double[] move = Vec3("Lcl Translation"), turnOffset = Vec3("RotationOffset");
+        int order = Prop("RotationOrder", 4) is double number ? Array.FindIndex([0.0, 1, 2, 3, 4, 5], n => n == number) : 0;
+        double[] rot = Emitter.QMul(Emitter.QMul(FbxQuat(Vec3("PreRotation")), FbxQuat(Vec3("Lcl Rotation"), kRotationOrders[Math.Max(order, 0)])),
+            Emitter.Conj(FbxQuat(Vec3("PostRotation"))));
+        bool isOnePivot = turnPivot.Zip(scalePivot, (a, b) => Math.Abs(a - b)).Sum() <= 1e-3;
+        double[] pivot = isOnePivot ? turnPivot : [0, 0, 0];
+        double[] inner = Emitter.QRotate(rot, [.. turnPivot.Select((value, i) => scaleOffset[i] + scalePivot[i] - value + scale[i] * (pivot[i] - scalePivot[i]))]);
+        return new Transform([.. move.Select((value, i) => value + turnOffset[i] + turnPivot[i] + inner[i])], rot, scale, pivot);
     }
 
     public static Scan ScanFbxMeshNodes(PkgEntry entry)
@@ -227,20 +258,9 @@ internal static class FbxScanner
         double cm = unitScaleFactor / 100;
         if (cm == 0) cm = kFbxCmToMeters; // JS `|| kFbxCmToMeters` falsy-0 fallback
 
-        double[] Vec3(FbxNode? p70, string key)
-        {
-            if (p70 == null) return [0, 0, 0];
-            FbxNode? p = p70.Children.FirstOrDefault(c => c.Props.Count > 0 && (c.Props[0] as string) == key);
-            if (p == null) return [0, 0, 0];
-            double At(int i) => p.Props.Count > i && p.Props[i] is double d ? d : 0;
-            return [At(4), At(5), At(6)];
-        }
-
-        bool IsTurned(FbxNode? p70) => ((string[])["Lcl Rotation", "PreRotation"]).Any(key => Vec3(p70, key).Any(angle => Math.Abs(angle) > 1e-3));
-
         var models = new Dictionary<string, Model>();
         var modelOrder = new List<string>();
-        var geometryNames = new Dictionary<string, string>();
+        var geometryNames = new Dictionary<string, string>(); // a geometry without a name takes that of the first object that is connected to it, as in the engine
         var skins = new HashSet<string>();
         var skinnedGeometries = new HashSet<string>();
         foreach (FbxNode o in objects.Children)
@@ -258,9 +278,7 @@ internal static class FbxScanner
             {
                 Id = id,
                 Name = (o.Props.Count > 1 ? Js.ToJsString(o.Props[1] ?? "") : "").Split('\0')[0],
-                LclT = Vec3(p70, "Lcl Translation"),
-                Pivot = Vec3(p70, "RotationPivot"),
-                IsTurned = IsTurned(p70),
+                Transform = ReadTransform(p70),
             };
             if (!models.ContainsKey(id)) modelOrder.Add(id);
             models[id] = model;
@@ -275,6 +293,7 @@ internal static class FbxScanner
                 if (models.ContainsKey(child) && models.ContainsKey(parent)) models[child].Parent = parent;
                 if (geometryNames.TryGetValue(child, out string? meshName) && models.TryGetValue(parent, out Model? owner))
                 {
+                    if (meshName.Length == 0) meshName = geometryNames[child] = owner.Name;
                     owner.Mesh = true;
                     owner.MeshName = meshName;
                     owner.Geometry = child;
@@ -282,43 +301,35 @@ internal static class FbxScanner
                 if (skins.Contains(child)) skinnedGeometries.Add(parent);
             }
         }
-        var accCache = new Dictionary<string, double[]>();
-        double[] AccLclT(string id)
-        {
-            if (accCache.TryGetValue(id, out double[]? cached)) return cached;
-            Model m = models[id];
-            accCache[id] = [0, 0, 0]; // ends a circle of parents, which only a damaged file has
-            double[] par = m.Parent != null ? AccLclT(m.Parent) : [0, 0, 0];
-            double[] v = [par[0] + m.LclT[0], par[1] + m.LclT[1], par[2] + m.LclT[2]];
-            accCache[id] = v;
-            return v;
-        }
-        foreach (Model m in models.Values.Where(m => m.Mesh))
-            for (string? above = m.Parent; above != null && !models[above].HasParts; above = models[above].Parent)
-                models[above].HasParts = true;
-        // The offset is right only below objects that are not turned, and an instance can move a bone.
-        bool IsOnBone(Model m)
+        // Only a damaged file has a circle of parents.
+        foreach (string id in modelOrder)
         {
             var above = new HashSet<string>();
-            for (string? id = m.Parent; id != null && above.Add(id); id = models[id].Parent)
-                if (!models[id].Mesh || models[id].IsTurned) return true;
-            return false;
+            for (Model? m = models[id]; m != null; m = m.Parent != null ? models[m.Parent] : null)
+            {
+                above.Add(m.Id);
+                if (m.Parent != null && above.Contains(m.Parent)) m.Parent = null;
+            }
         }
         var result = new List<MeshNode>();
         foreach (string id in modelOrder)
         {
             Model m = models[id];
             if (!m.Mesh) continue;
-            double[] a = AccLclT(m.Id);
-            m.Offset = [(a[0] + m.Pivot[0]) * cm, (a[1] + m.Pivot[1]) * cm, (a[2] + m.Pivot[2]) * cm];
-            result.Add(new MeshNode { Id = m.Id, Name = m.Name, MeshName = m.MeshName.Length > 0 ? m.MeshName : m.Name, Geometry = m.Geometry!, Parent = m.Parent, Offset = m.Offset,
-                HasParts = m.HasParts, IsSkinned = skinnedGeometries.Contains(m.Geometry!), IsOnBone = skins.Count > 0 && IsOnBone(m) });
+            result.Add(new MeshNode { Id = m.Id, Name = m.Name, MeshName = m.MeshName, Geometry = m.Geometry!,
+                IsSkinned = skinnedGeometries.Contains(m.Geometry!) });
+        }
+        // The frame of the engine is in meters and has X mirrored. An object stands at its pivot, so its parent does too.
+        Place PlaceOf(Model m)
+        {
+            var (pos, rot, scale, _) = m.Transform;
+            double[] from = m.Parent != null ? models[m.Parent].Transform.Pivot : [0, 0, 0];
+            return new Place([-(pos[0] - from[0]) * cm, (pos[1] - from[1]) * cm, (pos[2] - from[2]) * cm], [rot[0], -rot[1], -rot[2], rot[3]], scale);
         }
         return new Scan
         {
             Meshes = result,
-            Objects = [.. modelOrder.Select(id => new ModelObject(id, models[id].Name, models[id].Parent, models[id].Mesh))],
-            CanSplit = geometryNames.Values.All(name => name.Length == 0),
+            Objects = [.. modelOrder.Select(id => new ModelObject(id, models[id].Name, models[id].Parent, models[id].Mesh, PlaceOf(models[id])))],
             IsSkinned = skins.Count > 0,
             HasAllMeshes = fbx.Version >= 7000,
         };

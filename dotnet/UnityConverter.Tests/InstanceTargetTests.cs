@@ -30,20 +30,20 @@ public class InstanceTargetTests
         Assert.Matches(@"position = \(2, 0, 0\)[\s\S]*rotation = \(0, 0, 0, 1\)[\s\S]*shadowCasting = Off", scene.Entities["Chest"]);
         Assert.DoesNotContain("material", scene.Entities["Chest"]);
         // The lid keeps its place. It has a part, so it stays when it is switched off: the report names both.
-        Assert.Matches(@"position = \(0, 1, 0\)[\s\S]*Materials_Unity/Paint__", scene.Entities["SM_Chest_Lid"]);
+        Assert.Matches($@"parent=""{scene.Entities["Strongbox"].Split('"')[1]}""[\s\S]*position = \(0, 1, 0\)", scene.Entities["SM_Chest_Lid"]);
+        Assert.Matches($@"parent=""{scene.Entities["SM_Chest_Lid"].Split('"')[1]}""[\s\S]*position = \(0, 0.1, 0\)", scene.Entities["SM_Chest_Handle"]);
         Assert.Matches(@"position = \(4, 0, 0\)[\s\S]*enabled = false", scene.Entities["Stool"]);
         // An object with another name keeps its mesh; the bolt is in a nested prefab.
         Assert.Contains("meshName = \"SM_Chest\"", scene.Entities["Strongbox"]);
         Assert.Contains("meshName = \"SM_Chest_Lock\"", scene.Entities["Padlock"]);
         Assert.Contains("meshName = \"SM_Chest_Lock\"", scene.Entities["Bolt"]);
-        Assert.Contains("SM_Knot_End", scene.Entities.Keys); // its objects are above each other
+        Assert.Contains("meshName = \"SM_Knot_End\"", scene.Entities["Knot"]); // its objects are above each other
+        Assert.Contains("meshName = \"SM_Knot\"", scene.Entities["SM_Knot"]);
 
         Assert.Contains("position = (0, 0, 0)", scene.Entities["Unchanged"]);
         Assert.DoesNotContain("material", scene.Entities["Unchanged"]);
         Assert.Equal(
         [
-            "prefab.override: Chest: The converter has no object for the changed m_IsActive of SM_Chest_Lid (Assets/Models/SM_Chest.fbx)",
-            "prefab.override: Chest: The converter has no object for the changed m_LocalPosition.y of SM_Chest_Lock (Assets/Models/SM_Chest.fbx)",
             "prefab.override: Unchanged: The converter has no object for the changed m_IsActive (Assets/Prefabs/Lantern.prefab)",
             "prefab.override: Unchanged: The converter has no object for the changed m_LocalPosition.y (Assets/Prefabs/Lantern.prefab)",
             "prefab.override: Unchanged: The converter has no object for the changed m_Materials (Assets/Prefabs/Lantern.prefab)",

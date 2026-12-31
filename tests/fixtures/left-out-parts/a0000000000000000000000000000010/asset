@@ -22,7 +22,7 @@ MeshRenderer:
   m_CastShadows: 1
   m_ReceiveShadows: 1
   m_Materials:
-  - {fileID: 0}
+  - {fileID: 2100000, guid: a000000000000000000000000000000c, type: 2}
 --- !u!1 &1100
 GameObject:
   m_Name: Look

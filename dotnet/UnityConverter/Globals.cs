@@ -57,7 +57,8 @@ internal static class G
     // unityGuid -> mesh-node list (or null when unscannable).
     public static readonly Dictionary<string, FbxScanner.Scan?> FbxNodeCache = []; // folder of the asset -> scan
     public static readonly Dictionary<string, AssetRef?> MeshRefCache = [];
-    public static readonly Dictionary<string, AssetRef?> TexRefCache = [];
+    // Lost is the path and the reason of a texture that could not be read.
+    public static readonly Dictionary<string, (AssetRef? Ref, (string Path, string Reason)? Lost)> TexRefCache = [];
     public static readonly Dictionary<string, JsonObj> ShippedHashesCache = [];
 
     public static TextWriter Out = Console.Out;

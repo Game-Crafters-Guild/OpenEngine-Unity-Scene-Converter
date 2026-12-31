@@ -9,6 +9,8 @@ import { convertPackage } from './fixtures/convert-package.mjs';
 
 const { status, stderr, report, entries, entities } = convertPackage('left-out-parts', 'LeftOutParts.unity');
 
+const kLostTexture = 'texture.leftOut: Assets/Materials/Paint.mat: the package does not have its texture a000000000000000000000000000000e';
+
 test('the scene converts to its end, with every part that is fine', () => {
     assert.equal(status, 0, stderr);
     for (const [name, mesh] of [['First', 'Cube'], ['BadMaterial', 'Cube'], ['Loop', 'Cube'], ['Lid', 'Sphere'], ['Handle', 'Capsule'], ['Last', 'Cube'],
@@ -120,7 +122,13 @@ test('a material without its texture is converted, and Unity\'s own material and
 test('a volume profile that is damaged is named, and the scene is converted', () => {
     const damaged = convertPackage('left-out-parts', 'DamagedProfile.unity');
     assert.match(damaged.entities.get('First'), /meshPrimitive = Cube/);
-    assert.deepEqual(damaged.report, ['volume.leftOut: Assets/Volumes/Rubbish.asset: it holds no volume profile']);
+    assert.deepEqual(damaged.report, [kLostTexture, 'volume.leftOut: Assets/Volumes/Rubbish.asset: it holds no volume profile']);
+});
+
+test('a material that lost its texture is named in each scene of a run', () => {
+    const { status, stderr, report } = convertPackage('left-out-parts', ['LeftOutParts.unity', 'DamagedProfile.unity']);
+    assert.equal(status, 0, stderr);
+    assert.equal(report.includes(kLostTexture), true, report.join('\n'));
 });
 
 test('a fault of the machine stops the run: here the project cannot take the copy of a model', () => {
