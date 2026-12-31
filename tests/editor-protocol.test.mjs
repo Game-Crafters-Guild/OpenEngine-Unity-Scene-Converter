@@ -157,6 +157,34 @@ test('--list-scenes: raw .unitypackage -> same inventory without extraction', ()
 });
 
 // ------------------------------------------------------------------- --json -
+// The editor shows the reason to the user, so it stands apart from the call stack on stderr.
+test('--json: a run that stops gives its reason as the last line', () => {
+    const tmp = tmpdir('stop-');
+    try {
+        const damaged = path.join(tmp, 'Damaged.unitypackage');
+        fs.writeFileSync(damaged, Buffer.from([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff]));
+        const notAPackage = path.join(tmp, 'notes.txt');
+        const pkgDir = writeExtractedDir(path.join(tmp, 'pkg'));
+        const cases = [
+            [['--list-scenes', damaged], /Damaged\.unitypackage is damaged or is not a \.unitypackage file \(.+\)\. Export the package again\./],
+            [['--list-scenes', notAPackage], /notes\.txt' is not a \.unitypackage file and not the folder of an extracted package$/],
+            [['--pkg', damaged, '--scene', 'Alpha.unity', '--project', path.join(tmp, 'proj')], /is damaged or is not a \.unitypackage file/],
+            [['--pkg', pkgDir, '--scene', 'Gamma.unity', '--project', path.join(tmp, 'proj')], /^scene 'Gamma\.unity' not found in package$/],
+        ];
+        for (const [args, reason] of cases) {
+            const res = run([...args, '--json']);
+            assert.equal(res.status, 1, res.stderr);
+            const last = JSON.parse(res.stdout.trim().split('\n').at(-1));
+            assert.equal(last.phase, 'error');
+            assert.match(last.reason, reason);
+            assert.doesNotMatch(last.reason, /\n/, 'the call stack stays on stderr');
+            const plain = run(args);
+            assert.equal(plain.status, 1);
+            assert.doesNotMatch(plain.stdout, /"phase"/, 'only a tool gets the object');
+        }
+    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
 test('--json: stdout is pure JSON lines — progress schema + final summary', () => {
     const tmp = tmpdir('json-');
     try {

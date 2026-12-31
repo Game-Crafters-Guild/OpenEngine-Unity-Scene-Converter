@@ -61,8 +61,8 @@ function gunzipPackage(file) {
     try {
         return zlib.gunzipSync(fs.readFileSync(file), { maxOutputLength: 0xfffffffe });
     } catch (e) {
-        throw new Error(`cannot read ${file} as a .unitypackage (gzipped tar): ${e.message}`
-            + ' — for very large packs, pre-extract with tar -xzf and pass the directory');
+        throw new Error(`${file} is damaged or is not a .unitypackage file (${e.message}). Export the package again. `
+            + 'If its content is larger than 2 GB, extract it with tar -xzf and give the folder instead.');
     }
 }
 

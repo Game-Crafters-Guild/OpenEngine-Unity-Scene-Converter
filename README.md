@@ -96,7 +96,8 @@ unity-scene-convert --list-scenes <extracted-pkg-dir | pack.unitypackage>
   `effect` (`missing`, `changed` or `note`), a `title` for a user, the `count`
   of parts that it is about (two objects of one name are two parts), and the `detail`. When the entry
   names parts that are left out, it gives the two halves of the `detail` as well: `where`, the paths of up to five
-  parts with the number of the others, and the `reason`. Missing content comes first. Human diagnostics stay on stderr.
+  parts with the number of the others, and the `reason`. Missing content comes first. A run that stops with exit code 1 gives
+  `{"phase":"error", reason}` instead of the summary, also with `--list-scenes`. Human diagnostics stay on stderr.
 - `--project` — target engine project dir. Uses
   `<project>/AssetDatabase.assetdb` for mesh resolution (override with
   `--assetdb`) and defaults output to `<project>/assets/<Scene>_unity.scene`.

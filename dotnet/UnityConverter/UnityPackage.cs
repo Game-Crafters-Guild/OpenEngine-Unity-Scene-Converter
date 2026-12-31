@@ -112,8 +112,8 @@ internal static class UnityPackage
         catch (Exception e)
         {
             throw new InvalidOperationException(
-                $"cannot read {file} as a .unitypackage (gzipped tar): {e.Message}"
-                + " — for very large packs, pre-extract with tar -xzf and pass the directory");
+                $"{file} is damaged or is not a .unitypackage file ({e.Message}). Export the package again. "
+                + "If its content is larger than 2 GB, extract it with tar -xzf and give the folder instead.");
         }
     }
 
