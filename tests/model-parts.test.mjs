@@ -36,3 +36,44 @@ test('a change without an object is named, and no other object takes it', () => 
         'prefab.override: Twins: The converter has no object for the changed m_Materials (Assets/Models/SM_Twins.fbx)',
     ]);
 });
+
+test('what a model has in its file decides whether it is converted, not the name of the file', () => {
+    const placed = convertPackage('model-parts', 'PlacedModels.unity');
+    assert.equal(placed.status, 0, placed.stderr);
+    assert.match(placed.entities.get('Boulder'), kPainted); // Rock.fbx, a model without a skin
+    assert.match(placed.entities.get('Boulder'), /meshName = "Rock"/);
+    assert.match(placed.entities.get('Buckle'), /position = \(0, 1, 0\)[^]*meshName = "Buckle"/); // the only mesh of SM_Hero.fbx without a skin
+    assert.doesNotMatch(placed.entities.get('Hero'), /MeshRenderer/);
+    // The root of a model has a known place, and a bone has none.
+    const [, heroId] = /^id="([^"]+)"/.exec(placed.entities.get('Hero'));
+    assert.match(placed.entities.get('Stone at the feet'), new RegExp(`parent="${heroId}"[^]*meshName = "Rock"`));
+    for (const name of ['Hat', 'Lantern', 'Helmet', 'Head']) assert.equal(placed.entities.has(name), false, name);
+    // Of the two skinned meshes, the cloak of the hero is off, and so is the body of the squire.
+    assert.deepEqual(placed.report, [
+        'mesh.leftOut: Hero/Head/Lantern, Hero/Head/Hat, Guard/Head/Helmet: it is on a bone or a turned part of a skinned model, and the place of such a part is not known',
+        'mesh.skinned: Hero/SM_Hero, Squire/Cloak, Guard/SM_Hero, Guard/Cloak: a skinned mesh is not converted, so a character, a cloth or another moving model is missing',
+        'light.leftOut: Hero/Head/Lantern: it is on a bone or a turned part of a skinned model, and the place of such a part is not known',
+    ]);
+});
+
+test('a mesh of a skinned model is converted only when its place and its geometry are known', () => {
+    const scene = convertPackage('model-parts', 'SkinnedModels.unity');
+    assert.equal(scene.status, 0, scene.stderr);
+    // The first mesh of Knight.fbx has no skin, and it is not the mesh of the object at the root.
+    assert.match(scene.entities.get('Clasp'), /position = \(0, 1, 0\)[^]*meshName = "Clasp"/);
+    assert.match(scene.entities.get('Belt'), /position = \(0, 0.8, 0\)[^]*meshName = "Belt"/);
+    assert.match(scene.entities.get('Hammer'), /position = \(-1, 0, 0\)[^]*meshName = "Cube"/); // Smith.fbx has a name for each geometry
+    assert.doesNotMatch(scene.entities.get('Knight') + scene.entities.get('Smith'), /MeshRenderer/);
+    // Monk.fbx does not say which object the stool is attached to, so it is at the root.
+    const [, monkId] = /^id="([^"]+)"/.exec(scene.entities.get('Monk'));
+    assert.match(scene.entities.get('Stool'), new RegExp(`parent="${monkId}"[^]*meshName = "Rock"`));
+    // The sword and the pouch are below a bone and below a turned mesh. Scribe.fbx is a text file, and Locator.fbx has no mesh.
+    assert.deepEqual([...scene.entities.keys()], ['Knight', 'Clasp', 'Belt', 'Smith', 'Hammer', 'Monk', 'Stool']);
+    assert.deepEqual(scene.report, [
+        'mesh.leftOut: Knight/Sword, Knight/Pouch, Knight/Hips, Knight/Sword/Gem, Scribe/Bone/Cap: it is on a bone or a turned part of a skinned model, and the place of such a part is not known',
+        'mesh.leftOut: Marker: the model file has no mesh',
+        'mesh.leftOut: Smith/Nail: another mesh of the model has the same name, and only the first one is converted',
+        'mesh.skinned: Knight/Knight_Body, Smith/Smith_Body, Scribe, Monk/Monk_Body: a skinned mesh is not converted, so a character, a cloth or another moving model is missing',
+        'light.leftOut: Knight/Hips: it is on a bone or a turned part of a skinned model, and the place of such a part is not known',
+    ]);
+});

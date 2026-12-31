@@ -77,7 +77,6 @@ test('objects that share a name, a path and a reason count as the number of them
 test('each kind of content that the converter skips is named, for the objects of the scene where it is on', () => {
     const skipped = convertPackage('left-out-parts', 'SkippedKinds.unity');
     assert.deepEqual(skipped.report, [
-        'mesh.leftOut: Rock: a model that is placed without a prefab is converted only when the name of its file starts with SM_',
         'mesh.skinned: Hero, GuardWhole: a skinned mesh is not converted, so a character, a cloth or another moving model is missing',
         'light.leftOut: Lamp: a spot light or an area light is not converted',
         'particles.leftOut: Smoke: a particle system is not converted',

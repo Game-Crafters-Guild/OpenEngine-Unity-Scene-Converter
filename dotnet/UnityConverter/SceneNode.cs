@@ -47,7 +47,7 @@ internal sealed class SceneNode
     public bool ReceiveShadows = true;
     public bool RendererEnabled = true;
     public bool Skinned;
-    public bool NonStaticFbx;
+    public bool IsBone; // a bone of a skinned model, or a mesh of the model on one: its place is not known
     public LightInfo? Light;
     public double? UrpShadowTier;
     public Dictionary<string, bool> SkippedComponents = []; // class id of SkippedComponents.kReports -> is it on
@@ -82,7 +82,7 @@ internal sealed class SceneNode
             ReceiveShadows = ReceiveShadows,
             RendererEnabled = RendererEnabled,
             Skinned = Skinned,
-            NonStaticFbx = NonStaticFbx,
+            IsBone = IsBone,
             Light = Light?.Clone(),
             UrpShadowTier = UrpShadowTier,
             SkippedComponents = new(SkippedComponents),
@@ -90,6 +90,13 @@ internal sealed class SceneNode
             Order = Order,
         };
         return c;
+    }
+
+    // A skinned mesh is not converted: the object goes without it, and the report names the object when the mesh is on.
+    public void MarkSkinned(bool isOn = true)
+    {
+        Skinned = true;
+        SkippedComponents["137"] = isOn;
     }
 
     // Full scoped references own the slots; the GUID-only view is derived.
@@ -104,11 +111,12 @@ internal sealed class SceneNode
 
 /// Parsed file structure — nodes in insertion order plus anchor aliases.
 /// An object of a model, or a component of the class Type of it. LevelOf is the node of the mesh that a later level belongs to.
-internal sealed record ModelObjectWithoutNode(string Name, string Type, string? LevelOf);
+internal sealed record ModelObjectWithoutNode(string Name, string Type, string? LevelOf, bool IsBone);
 
 internal sealed class FileStructure
 {
     public bool IsFbx;
+    public bool IsSkinnedModel;
     public bool IsRootListed; // of a model: the ids at its root are known
     public bool HasPartIds; // of a model: the ids below its root are known
     public bool? HasAllIds; // see SceneStructure.HasAllIds; set at once for a model
@@ -165,5 +173,6 @@ internal sealed class InstanceClone
     public required Dictionary<string, string> Map; // sub node id -> clone id
     public required Dictionary<LodSourceGroup, LodSourceGroup> GroupClones;
     public required string RootCloneId;
+    public readonly Dictionary<string, string> Bones = []; // name of a bone -> the node for the objects on it
     public bool HasOtherIds; // an entry of the file shows that its ids do not follow NestedId
 }

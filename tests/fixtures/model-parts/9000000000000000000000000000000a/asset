@@ -1,0 +1,111 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &1000
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 919132149155446097, guid: 9000000000000000000000000000000b, type: 3}
+      propertyPath: m_Name
+      value: Boulder
+      objectReference: {fileID: 0}
+    - target: {fileID: -7511558181221131132, guid: 9000000000000000000000000000000b, type: 3}
+      propertyPath: m_Materials.Array.data[0]
+      value: 
+      objectReference: {fileID: 2100000, guid: 90000000000000000000000000000008, type: 2}
+  m_SourcePrefab: {fileID: 100100000, guid: 9000000000000000000000000000000b, type: 3}
+--- !u!1001 &2000
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 919132149155446097, guid: 9000000000000000000000000000000c, type: 3}
+      propertyPath: m_Name
+      value: Hero
+      objectReference: {fileID: 0}
+    - target: {fileID: -3610814045932861897, guid: 9000000000000000000000000000000c, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: 9000000000000000000000000000000c, type: 3}
+--- !u!4 &2100 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 9000000000000000000000000000000c, type: 3}
+  m_PrefabInstance: {fileID: 2000}
+--- !u!4 &2200 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 382716127632509870, guid: 9000000000000000000000000000000c, type: 3}
+  m_PrefabInstance: {fileID: 2000}
+--- !u!1001 &3000
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 2100}
+    m_Modifications:
+    - target: {fileID: 919132149155446097, guid: 9000000000000000000000000000000b, type: 3}
+      propertyPath: m_Name
+      value: Stone at the feet
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: 9000000000000000000000000000000b, type: 3}
+--- !u!1001 &3100
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 2200}
+    m_Modifications:
+    - target: {fileID: 919132149155446097, guid: 9000000000000000000000000000000b, type: 3}
+      propertyPath: m_Name
+      value: Hat
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: 9000000000000000000000000000000b, type: 3}
+--- !u!1 &3200
+GameObject:
+  m_Name: Lantern
+  m_IsActive: 1
+--- !u!4 &3201
+Transform:
+  m_GameObject: {fileID: 3200}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Father: {fileID: 2200}
+--- !u!33 &3202
+MeshFilter:
+  m_GameObject: {fileID: 3200}
+  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!23 &3203
+MeshRenderer:
+  m_GameObject: {fileID: 3200}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_Materials:
+  - {fileID: 0}
+--- !u!108 &3208
+Light:
+  m_GameObject: {fileID: 3200}
+  m_Enabled: 1
+  m_Type: 2
+  m_Color: {r: 1, g: 0.5, b: 0.25, a: 1}
+  m_Intensity: 2
+  m_Range: 5
+  m_Shadows:
+    m_Type: 0
+--- !u!1001 &4000
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 919132149155446097, guid: 9000000000000000000000000000000c, type: 3}
+      propertyPath: m_Name
+      value: Squire
+      objectReference: {fileID: 0}
+    - target: {fileID: -4790749585637754065, guid: 9000000000000000000000000000000c, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: 9000000000000000000000000000000c, type: 3}
+--- !u!1001 &6000
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications: []
+  m_SourcePrefab: {fileID: 100100000, guid: 9000000000000000000000000000000d, type: 3}
