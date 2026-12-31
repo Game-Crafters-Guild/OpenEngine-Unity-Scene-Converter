@@ -55,4 +55,12 @@ public class FoliageAndFadesTests
         Assert.Equal(["mesh.hidden: Fog: Assets/Materials/Fog.mat: the surface fades over 25 m", "mesh.hidden: StockFog: Assets/Materials/StockFog.mat: the surface fades over 30 m"],
             m_Scene.Report.Where(line => line.StartsWith("mesh.", StringComparison.Ordinal)).Select(line => line[..line.IndexOf(" in front", StringComparison.Ordinal)]));
     }
+
+    [Fact]
+    public void AnEntryAboutASettingHasOnlyItsDetail()
+    {
+        List<JsonElement> settings = m_Scene.Entries.FindAll(entry => entry.GetProperty("kind").GetString() == "material");
+        Assert.NotEmpty(settings);
+        Assert.All(settings, entry => Assert.False(entry.TryGetProperty("where", out _) || entry.TryGetProperty("reason", out _)));
+    }
 }

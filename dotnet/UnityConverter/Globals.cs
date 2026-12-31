@@ -58,7 +58,7 @@ internal static class G
 {
     public static readonly ConversionStats Stats = new();
     public static readonly List<string> Warnings = [];
-    public static readonly List<(string Kind, string Detail, int Count)> DroppedSettings = [];
+    public static readonly List<(string Kind, string Detail, int Count, DroppedParts? Parts)> DroppedSettings = [];
     public static int NodeCounter;
 
     public static bool JsonMode;
@@ -85,9 +85,9 @@ internal static class G
         if (verbose) LogErr("WARN: " + msg);
     }
 
-    public static void NoteDropped(string kind, string detail, bool verbose, int count = 1)
+    public static void NoteDropped(string kind, string detail, bool verbose, int count = 1, DroppedParts? parts = null)
     {
-        DroppedSettings.Add((kind, detail, count));
+        DroppedSettings.Add((kind, detail, count, parts));
         if (verbose) LogErr($"DROP: {kind}: {detail}");
     }
 

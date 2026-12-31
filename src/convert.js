@@ -202,10 +202,11 @@ function warn(msg, verbose) {
 // an honest "what didn't carry over" summary UNCONDITIONALLY — silently dropping
 // authored intent is the converter's worst failure mode. `kind` groups the line
 // in the report; `detail` is the human-readable specifics; `count` is how many
-// objects, assets or settings the line is about.
+// objects, assets or settings the line is about. A line about parts that are left out has `parts` as well, the two
+// halves of its detail: `where`, the paths of the first ones and the number of the others, and `reason`.
 const droppedSettings = [];
-function noteDropped(kind, detail, verbose, count = 1) {
-    droppedSettings.push({ kind, detail, count });
+function noteDropped(kind, detail, verbose, count = 1, parts = {}) {
+    droppedSettings.push({ kind, detail, count, parts });
     if (verbose) console.error(`DROP: ${kind}: ${detail}`);
 }
 
@@ -234,13 +235,13 @@ const kReportKinds = {
 // The entries of the report, each line once: missing content first, then changed content, then notes.
 function reportEntries() {
     const linesByKind = new Map(Object.keys(kReportKinds).map(kind => [kind, new Map()]));
-    for (const { kind, detail, count } of droppedSettings) {
+    for (const { kind, detail, count, parts } of droppedSettings) {
         if (!linesByKind.has(kind)) throw new Error(`kReportKinds has no line for the kind ${kind}`);
-        linesByKind.get(kind).set(detail, count);
+        linesByKind.get(kind).set(detail, { count, parts });
     }
     return [...linesByKind].flatMap(([kind, lines]) => [...lines.keys()].sort().map(detail => {
-        const [effect, title] = kReportKinds[kind];
-        return { kind, effect, title, count: lines.get(detail), detail };
+        const [effect, title] = kReportKinds[kind], { count, parts } = lines.get(detail);
+        return { kind, effect, title, count, detail, ...parts };
     }));
 }
 
@@ -260,7 +261,8 @@ function reportLeftOutParts(verbose) {
         for (const where of parts.values()) partsByPath.set(where, (partsByPath.get(where) ?? 0) + 1);
         const named = [...partsByPath].slice(0, kNamedPaths), more = named.reduce((rest, [, count]) => rest - count, parts.size);
         const names = named.map(([where, count]) => count > 1 ? `${where} x ${count}` : where).join(', ');
-        noteDropped(kind, `${names}${more ? ` and ${more} more` : ''}: ${reason}`, verbose, parts.size);
+        const where = `${names}${more ? ` and ${more} more` : ''}`;
+        noteDropped(kind, `${where}: ${reason}`, verbose, parts.size, { where, reason });
     }
     leftOutParts.clear();
 }
