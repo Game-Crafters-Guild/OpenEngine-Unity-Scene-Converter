@@ -512,9 +512,10 @@ All fixtures are synthetic; no licensed asset data is distributed.
   objects (see [Parts that cannot be converted](#parts-that-cannot-be-converted)).
 - A model that is placed without a prefab: converted only when the name of its file
   starts with `SM_`. The report names the others.
-- Not in the report: a script whose file is not in the package, a component of an
-  object in a canvas, and the lights and cameras inside a model file. A script that
-  a prefab instance removes or switches off is still in it.
+- Not in the report: a component of another class, for example a joint, a wheel
+  collider, cloth or 2D physics, a script whose file is not in the package, a
+  component of an object in a canvas, and the lights and cameras inside a model file.
+  A script that a prefab instance removes or switches off is still in it.
 - Additional-light (point/spot) shadows: `--local-shadows` picks the policy.
   `faithful` (default) emits the source light's shadow flag plus a
   `Light.shadowResolutionTier` (engine 1/2/3 = Low/Medium/High) mapped from
