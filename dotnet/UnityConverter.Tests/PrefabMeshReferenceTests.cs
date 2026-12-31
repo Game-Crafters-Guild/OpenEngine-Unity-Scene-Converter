@@ -76,8 +76,8 @@ public class PrefabMeshReferenceTests
             var ctx = new Ctx { Pkg = new(Entries), PkgOrder = [.. Entries.Keys], PkgDir = Path.Combine(Root, "package"),
                 ProjectDir = Path.Combine(Root, "project"), ModelSeedDir = Path.Combine(Root, "project", "assets", "Models_Unity"),
                 MatOutDir = Path.Combine(Root, "project", "assets", "Materials_Unity") };
-            ctx.MaterialCache[MatA] = new AssetRef { Guid = "a", Path = "Materials/A.material" };
-            ctx.MaterialCache[MatB] = new AssetRef { Guid = "b", Path = "Materials/B.material" };
+            ctx.MaterialCache[MatA] = (new AssetRef { Guid = "a", Path = "Materials/A.material" }, []);
+            ctx.MaterialCache[MatB] = (new AssetRef { Guid = "b", Path = "Materials/B.material" }, []);
             return ctx;
         }
         public void Dispose() { if (Directory.Exists(Root)) Directory.Delete(Root, true); }

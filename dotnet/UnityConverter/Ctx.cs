@@ -57,7 +57,8 @@ internal sealed class Ctx
     public string? ProjectDir;
     public AssetDb? AssetDbIndex;
     public readonly Dictionary<string, FileStructure?> StructureCache = [];
-    public readonly Dictionary<string, AssetRef?> MaterialCache = [];
+    // LostTextures has the path and the reason of each texture that is missing.
+    public readonly Dictionary<string, (AssetRef? Ref, List<(string Path, string Reason)> LostTextures)> MaterialCache = [];
     public readonly Dictionary<string, string> BrokenAssets = []; // asset -> the reason why it cannot be converted
     public readonly Dictionary<UnityObjectReference, AssetRef> SerializedMeshes = [];
     public readonly Dictionary<string, string?> MatHide = []; // materials whose meshes must not render -> the reason, null for the sky and its effects

@@ -315,11 +315,37 @@ internal static class Emitter
     // Without its model, a hat or a lamp on a bone would lie at the feet of the missing character.
     private static void LeaveOutOnBone(SceneNode node, Action<string, string> leaveOut)
     {
-        const string kReason = "it is on a bone or a turned part of a skinned model, and the place of such a part is not known";
+        const string kReason = "it is below a bone or a group of a skinned model, and the place of such a part is not known";
         if ((node.MeshRef != null || node.MeshPrimitive != null) && !node.Skinned && node.RendererEnabled) leaveOut("mesh.leftOut", kReason);
         if (node.Light is { Enabled: true, Type: not null }) leaveOut("light.leftOut", kReason);
         SceneStructure.RemoveMesh(node);
         node.Light = null;
+    }
+
+    private static bool IsUnmoved(SceneNode n) =>
+        n.Pos.Concat(n.Rot.Take(3)).Concat(n.Scale.Select(value => value - 1)).All(value => Math.Abs(value) < 1e-6);
+
+    // A model whose only mesh is on an object at the place of the root, such as a mesh with levels below a group, becomes one
+    // object: the object of the mesh takes the place of the root.
+    private static void JoinMeshToRoot(FileStructure st, SceneNode root)
+    {
+        var found = new List<SceneNode>();
+        // False when something else is in the model, such as an object that the scene hangs in it.
+        bool Collect(string id)
+        {
+            SceneNode node = st.Get(id);
+            if (node.ModelPart != ModelPart.Part || node.Light != null || node.Problems.Count > 0 || node.SkippedComponents.ContainsValue(true)) return false;
+            if (node.MeshRef != null || node.MeshPrimitive != null) found.Add(node);
+            return node.Children.TrueForAll(Collect);
+        }
+        if (root.MeshRef != null || root.MeshPrimitive != null || !root.Children.TrueForAll(Collect) || found is not [var mesh]) return;
+        for (SceneNode node = mesh; node != root; node = st.Get(node.Father!))
+            if (!node.Active || !IsUnmoved(node)) return;
+        (mesh.Name, mesh.Active, mesh.Pos, mesh.Rot, mesh.Scale) = (root.Name, root.Active, root.Pos, root.Rot, root.Scale);
+        (mesh.Father, mesh.Order, mesh.Light, mesh.UrpShadowTier) = (root.Father, root.Order, root.Light, root.UrpShadowTier);
+        (mesh.Problems, mesh.SkippedComponents, mesh.Children) = (root.Problems, root.SkippedComponents, []);
+        List<string> siblings = root.Father != null ? st.Get(root.Father).Children : st.RootIds;
+        siblings[siblings.IndexOf(root.Id)] = mesh.Id;
     }
 
     public static EmitResult EmitScene(Ctx ctx, FileStructure st, string sceneName)
@@ -330,6 +356,8 @@ internal static class Emitter
             "; Converted from Unity scene by openengine-unity-scene-converter",
             "",
         };
+
+        foreach (SceneNode node in st.Nodes().Where(n => n.ModelPart == ModelPart.Root)) JoinMeshToRoot(st, node);
 
         var emitted = new EmittedCounts();
 

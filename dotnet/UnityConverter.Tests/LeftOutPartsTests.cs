@@ -8,6 +8,8 @@ namespace GameEngine.UnityConverter.Tests;
 // the report names the part by its path with the reason. tests/left-out-parts.test.mjs reads the same package.
 public class LeftOutPartsTests
 {
+    private const string kLostTexture = "texture.leftOut: Assets/Materials/Paint.mat: the package does not have its texture a000000000000000000000000000000e";
+
     [Fact]
     public void ABadPartIsLeftOutAndNamedAndEverythingElseIsConverted()
     {
@@ -100,8 +102,12 @@ public class LeftOutPartsTests
     {
         var scene = new ConvertedPackage("left-out-parts", "DamagedProfile.unity");
         Assert.Contains("meshPrimitive = Cube", scene.Entities["First"]);
-        Assert.Equal(["volume.leftOut: Assets/Volumes/Rubbish.asset: it holds no volume profile"], scene.Report);
+        Assert.Equal([kLostTexture, "volume.leftOut: Assets/Volumes/Rubbish.asset: it holds no volume profile"], scene.Report);
     }
+
+    [Fact]
+    public void AMaterialThatLostItsTextureIsNamedInEachSceneOfARun() =>
+        Assert.Contains(kLostTexture, new ConvertedPackage("left-out-parts", "LeftOutParts.unity", "DamagedProfile.unity").Report);
 
     [Fact]
     public void AProjectThatCannotTakeTheCopyOfAModelStopsTheRun()
@@ -111,6 +117,7 @@ public class LeftOutPartsTests
         {
             Directory.CreateDirectory(Path.Combine(project, "assets"));
             File.WriteAllText(Path.Combine(project, "assets", "Models_Unity"), "a file, not a folder");
+            G.MeshRefCache.Clear(); // the editor gives each run its own cache, and these tests share one
             var stderr = new StringWriter();
             Assert.NotEqual(0, ConvertCli.RunWithIO(["--pkg", Path.Combine(AppContext.BaseDirectory, "SharedFixtures", "left-out-parts"),
                 "--scene", "LeftOutParts.unity", "--project", project, "--png"], new StringWriter(), stderr));

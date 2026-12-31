@@ -47,6 +47,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: Moved wheel
       objectReference: {fileID: 0}
+    - target: {fileID: 5128199983770284799, guid: 90000000000000000000000000000002, type: 3}
+      propertyPath: m_Name
+      value: Moved door
+      objectReference: {fileID: 0}
     - target: {fileID: 6793080306156318170, guid: 90000000000000000000000000000002, type: 3}
       propertyPath: m_LocalPosition.x
       value: 3

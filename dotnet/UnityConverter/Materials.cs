@@ -49,6 +49,7 @@ internal static class Materials
     public sealed class UnityMatInfo
     {
         public string AssetPath = "";
+        public readonly List<(string Path, string Reason)> LostTextures = []; // filled while the material is built
         public string? ShaderGuid;
         public readonly HashSet<string> Keywords = [];
         public string RenderType = "";
@@ -209,10 +210,15 @@ internal static class Materials
         string guid = unityTexGuid.ToLowerInvariant();
         PkgEntry? e = ctx.PkgGet(guid);
         if (e == null)
-            LeftOutParts.Note("texture.leftOut", info.AssetPath,
-                SceneStructure.kBuiltinGuids.Contains(guid) ? "it uses a texture that is built into Unity" : $"the package does not have its texture {guid}");
-        if (G.TexRefCache.TryGetValue(cacheKey, out AssetRef? cached)) return cached;
+            info.LostTextures.Add((info.AssetPath,
+                SceneStructure.kBuiltinGuids.Contains(guid) ? "it uses a texture that is built into Unity" : $"the package does not have its texture {guid}"));
+        if (G.TexRefCache.TryGetValue(cacheKey, out var cached))
+        {
+            if (cached.Lost is { } known) info.LostTextures.Add(known);
+            return cached.Ref;
+        }
         AssetRef? result = null;
+        (string Path, string Reason)? lost = null;
         if (e != null)
         {
             string stem = Js.PathBasename(e.AssetPath, Js.PathExtname(e.AssetPath)).ToLowerInvariant();
@@ -260,7 +266,7 @@ internal static class Materials
                     ctx.MatStats.TexEncoded++;
                     ConvertCli.RecordOutput(ctx, dest, "texture");
                     G.ProgressItem("textures", rel);
-                    G.TexRefCache[cacheKey] = result;
+                    G.TexRefCache[cacheKey] = (result, lost);
                     return result;
                 }
                 // Encode failed — fall through to the PNG reference/copy path.
@@ -286,7 +292,8 @@ internal static class Materials
                 }
                 catch (Exception err) when (LeftOutParts.IsBadPart(err))
                 {
-                    LeftOutParts.Note("texture.leftOut", e.AssetPath, LeftOutParts.ReasonOf(err));
+                    lost = (e.AssetPath, LeftOutParts.ReasonOf(err));
+                    info.LostTextures.Add(lost.Value);
                     ctx.MatStats.TexUnresolved++;
                 }
             }
@@ -300,7 +307,7 @@ internal static class Materials
         {
             ctx.MatStats.TexUnresolved++;
         }
-        G.TexRefCache[cacheKey] = result;
+        G.TexRefCache[cacheKey] = (result, lost);
         return result;
     }
 
@@ -1092,7 +1099,14 @@ internal static class Materials
     public static AssetRef? ResolveMaterial(Ctx ctx, string unityMatGuid)
     {
         if (ctx.MatOutDir == null) return null;
-        if (ctx.MaterialCache.TryGetValue(unityMatGuid, out AssetRef? cached)) return cached;
+        if (!ctx.MaterialCache.TryGetValue(unityMatGuid, out var material)) ctx.MaterialCache[unityMatGuid] = material = BuildMaterial(ctx, unityMatGuid, ctx.MatOutDir);
+        // Each scene of a run has a report of its own.
+        foreach ((string path, string reason) in material.LostTextures) LeftOutParts.Note("texture.leftOut", path, reason);
+        return material.Ref;
+    }
+
+    private static (AssetRef? Ref, List<(string Path, string Reason)> LostTextures) BuildMaterial(Ctx ctx, string unityMatGuid, string matOutDir)
+    {
         AssetRef? result = null;
         UnityMatInfo? info = null;
         try
@@ -1134,7 +1148,7 @@ internal static class Materials
                 {
                     string baseName = SanitizeFileName(name) + "__" + unityMatGuid[..8];
                     string rel = kMatOutRel + "/" + baseName + ".material";
-                    string matAbs = Js.PathJoin(ctx.MatOutDir, baseName + ".material");
+                    string matAbs = Js.PathJoin(matOutDir, baseName + ".material");
                     Js.WriteFileUtf8(matAbs, Json.Stringify(built.Doc, 2) + "\n");
                     ConvertCli.RecordOutput(ctx, matAbs, "material");
                     result = new AssetRef { Guid = DeterministicGuid(rel), Path = rel };
@@ -1148,7 +1162,6 @@ internal static class Materials
                 }
             }
         }
-        ctx.MaterialCache[unityMatGuid] = result;
-        return result;
+        return (result, info?.LostTextures ?? []);
     }
 }

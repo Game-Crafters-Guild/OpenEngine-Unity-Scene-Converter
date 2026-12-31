@@ -540,7 +540,8 @@ export function buildCorpus(root) {
 
     // ---- packages that both test suites read too ----
     for (const [name, scene] of [['model-meshes', 'ModelMeshes.unity'], ['model-meshes', 'ShownLevels.unity'], ['builtin-plane', 'BuiltinPlane.unity'], ['left-out-parts', 'LeftOutParts.unity'], ['left-out-parts', 'DamagedProfile.unity'], ['instance-targets', 'InstanceTargets.unity'],
-        ['instance-lights', 'InstanceLights.unity'], ['foliage-and-fades', 'FoliageAndFades.unity'], ['model-parts', 'ModelParts.unity']]) {
+        ['instance-lights', 'InstanceLights.unity'], ['foliage-and-fades', 'FoliageAndFades.unity'], ['model-parts', 'ModelParts.unity'],
+        ['model-parts', 'PlacedModels.unity'], ['model-parts', 'SkinnedModels.unity'], ['model-parts', 'ModelPlaces.unity']]) {
         const dir = fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url));
         const args = ['--pkg', dir, '--scene', scene, '--project', '<PROJ>', '--png'];
         F(name, { pkgDir: dir }, [{ name: 'json', args: [...args, '--json'] }, { name: 'human', args: [...args, '--verbose'] }]);
@@ -576,6 +577,8 @@ export function buildCorpus(root) {
             { name: 'missing-scene', args: ['--pkg', path.join(dir, 'pkg'), '--scene', 'Nope.unity', '--out', '<OUT>/n.scene'], expectFail: true },
             { name: 'missing-scene-json', args: ['--pkg', path.join(dir, 'pkg'), '--scene', 'Nope.unity', '--out', '<OUT>/n.scene', '--json'], expectFail: true },
             { name: 'list-scenes-no-package-json', args: ['--list-scenes', path.join(dir, 'nothing.txt'), '--json'], expectFail: true },
+            { name: 'no-package-json', args: ['--pkg', path.join(dir, 'nothing'), '--scene', 'AlphaTown.unity', '--project', '<PROJ>', '--json'], expectFail: true },
+            { name: 'wrong-argument-json', args: ['stray', '--json'], expectFail: true },
             { name: 'bad-local-shadows', args: ['--pkg', path.join(dir, 'pkg'), '--scene', 'AlphaTown.unity', '--out', '<OUT>/n.scene', '--local-shadows', 'sometimes'], expectFail: true },
         ]);
     }

@@ -11,7 +11,6 @@ internal static class ConvertCli
         public bool Verbose;
         public bool NoCopyTextures;
         public bool Png;
-        public bool Json;
 
         public string? Get(string key) => Values.GetValueOrDefault(key);
     }
@@ -91,7 +90,7 @@ internal static class ConvertCli
             if (k == "--verbose") { a.Verbose = true; continue; }
             if (k == "--no-copy-textures") { a.NoCopyTextures = true; continue; }
             if (k == "--png") { a.Png = true; continue; }
-            if (k == "--json") { a.Json = true; continue; }
+            if (k == "--json") continue; // see MainCli
             if (!k.StartsWith("--", StringComparison.Ordinal)) Fail($"Unknown arg: {k}");
             if (k == "--scene")
             {
@@ -114,6 +113,7 @@ internal static class ConvertCli
     // ------------------------------------------------- package index -------
     public static (Dictionary<string, PkgEntry> ByGuid, List<string> Order) BuildPackageIndex(string pkgDir)
     {
+        if (!Directory.Exists(pkgDir)) Fail($"'{pkgDir}' is not a .unitypackage file and not the folder of an extracted package");
         var byGuid = new Dictionary<string, PkgEntry>();
         var order = new List<string>();
         foreach (string entryPath in Directory.EnumerateFileSystemEntries(pkgDir))
@@ -162,16 +162,11 @@ internal static class ConvertCli
             (List<string> order, Dictionary<string, UnityPackage.IndexEntry> byGuid) = UnityPackage.IndexUnityPackage(bundle);
             entries = [.. order.Select(g => (g, byGuid[g].AssetPath!))];
         }
-        else if (Directory.Exists(bundle))
+        else
         {
             bundleKind = "extracted-dir";
             (Dictionary<string, PkgEntry> byGuid, List<string> order) = BuildPackageIndex(bundle);
             entries = [.. order.Select(g => (g, byGuid[g].AssetPath))];
-        }
-        else
-        {
-            Fail($"'{bundle}' is not a .unitypackage file and not the folder of an extracted package");
-            return;
         }
         var scenes = new List<JsonObj>();
         var assetCounts = new JsonObj();
@@ -229,8 +224,8 @@ internal static class ConvertCli
     public static void MainCli(string[] argv)
     {
         G.LogErr($"transform-convention: {Emitter.TransformConventionVersion}");
+        G.JsonMode = argv.Contains("--json"); // a wrong argument stops the run too, and a tool needs the reason
         Args args = ParseArgs(argv);
-        G.JsonMode = args.Json;
         G.JsonStep = 0;
         G.JsonTotal = 0;
         G.ItemCounters.Clear();

@@ -161,78 +161,63 @@ internal static class SceneStructure
         {
             string stem = Js.PathBasename(assetPath, Js.PathExtname(assetPath));
             SceneNode root = SceneNode.Make(stem);
-            root.MeshRef = new UnityObjectReference(unityGuid, null);
-            root.MeshName = stem;
+            root.ModelPart = ModelPart.Root;
             var fbxSt = new FileStructure { IsFbx = true, SourceGuid = unityGuid };
             fbxSt.Add(root);
             fbxSt.RootIds.Add(root.Id);
-            var parts = new List<ModelPart>();
             FbxScanner.Scan scan = FbxScanner.ScanFbxMeshNodes(pkgEntry);
+            List<FbxScanner.MeshNode> meshes = scan.Meshes;
+            List<FbxScanner.ModelObject> objects = scan.Objects ?? [];
             fbxSt.IsSkinnedModel = scan.IsSkinned;
-            if (scan.Meshes is { Count: > 0 } meshes)
+            // Each object of the file has a node. A single object at the top is the root itself.
+            FbxScanner.ModelObject? top = RootObject(objects, ReadModelIds(pkgEntry).KeepsTop);
+            Dictionary<string, SceneNode> nodeOf = objects.ToDictionary(o => o.Id, o => o == top ? root : SceneNode.Make(o.Name));
+            foreach (FbxScanner.ModelObject o in objects)
             {
-                FbxScanner.MeshNode rootScan = meshes.FirstOrDefault(n => n.Name == stem)
-                    ?? meshes.FirstOrDefault(n => n.Parent == null)
-                    ?? meshes[0];
-                // Of a mesh with levels, the body is level 0, also when the file lists a later level first.
-                if (kLevelRe.Match(rootScan.Name) is { Success: true } level)
-                    rootScan = meshes.Find(n => IsSameName(n.Name, $"{level.Groups[1].Value}_LOD0")) ?? rootScan;
-                // The object of a skinned model has no mesh of its own: each mesh has its own place, name and switch.
-                FbxScanner.MeshNode? body = scan.IsSkinned ? null : rootScan;
-                double[] bodyOffset = body?.Offset ?? [0, 0, 0];
-                if (body != null)
-                {
-                    root.MeshName = body.MeshName;
-                    parts.Add(new ModelPart(body.Id, body.Name, root.Id, IsBody: true, HasParts: false, IsOnBone: false));
-                }
-                else
-                {
-                    root.MeshRef = null;
-                }
-                // Name of a mesh -> the first geometry with it, which the engine takes for the name.
-                var geometryOf = new Dictionary<string, string>();
-                foreach (FbxScanner.MeshNode sn in scan.CanSplit || body == null ? meshes : [])
-                {
-                    if (sn == body || (sn != rootScan && FbxScanner.kFbxAuxNodeRe.IsMatch(sn.Name))) continue;
-                    SceneNode child = SceneNode.Make(sn.Name);
-                    child.MeshRef = new UnityObjectReference(unityGuid, null);
-                    child.MeshName = sn.MeshName;
-                    child.IsBone = sn.IsOnBone && !sn.IsSkinned;
-                    geometryOf.TryAdd(sn.MeshName, sn.Geometry);
-                    if (sn.IsSkinned)
-                    {
-                        child.MarkSkinned();
-                    }
-                    else if (body == null && geometryOf[sn.MeshName] != sn.Geometry)
-                    {
-                        child.MeshRef = null;
-                        child.Problems.Add(("mesh.leftOut", "another mesh of the model has the same name, and only the first one is converted"));
-                    }
-                    child.Pos =
-                    [
-                        -(sn.Offset[0] - bodyOffset[0]),
-                        sn.Offset[1] - bodyOffset[1],
-                        sn.Offset[2] - bodyOffset[2],
-                    ];
-                    child.Father = root.Id;
-                    child.Order = fbxSt.Count;
-                    fbxSt.Add(child);
-                    root.Children.Add(child.Id);
-                    parts.Add(new ModelPart(sn.Id, sn.Name, child.Id, IsBody: false, HasParts: sn.HasParts, IsOnBone: child.IsBone));
-                    if (child is { MeshRef: not null, Skinned: false, IsBone: false }) G.Stats.FbxSubPartNodes++;
-                }
+                SceneNode node = nodeOf[o.Id];
+                (node.Pos, node.Rot, node.Scale) = ([.. o.Place.Pos], [.. o.Place.Rot], [.. o.Place.Scale]);
+                if (node == root) continue;
+                node.ModelPart = ModelPart.Part;
+                // The file does not say which of the objects without a mesh are bones.
+                node.IsBone = scan.IsSkinned && !o.HasMesh;
+                SceneNode parent = o.Parent != null ? nodeOf[o.Parent] : root;
+                node.Father = parent.Id;
+                node.Order = fbxSt.Count;
+                parent.Children.Add(node.Id);
+                fbxSt.Add(node);
             }
-            else if (scan.IsSkinned)
+            Dictionary<string, string> levelOf = LaterLevelsOf(meshes);
+            List<FbxScanner.MeshNode> shown = meshes.FindAll(mesh => !levelOf.ContainsKey(mesh.Id) && !FbxScanner.kFbxColliderRe.IsMatch(mesh.Name));
+            if (shown.Count == 0) shown = [.. meshes.Where(mesh => mesh.Name == stem).Concat(meshes).Take(1)];
+            // Name of a mesh -> the first geometry with it, which the engine takes for the name.
+            var geometryOf = new Dictionary<string, string>();
+            foreach (FbxScanner.MeshNode mesh in meshes) geometryOf.TryAdd(mesh.MeshName, mesh.Geometry);
+            foreach (FbxScanner.MeshNode mesh in shown)
             {
-                root.MeshRef = null;
-                root.MarkSkinned();
+                SceneNode node = nodeOf[mesh.Id];
+                node.MeshRef = new UnityObjectReference(unityGuid, null);
+                node.MeshName = mesh.MeshName;
+                if (mesh.IsSkinned)
+                {
+                    node.MarkSkinned();
+                }
+                else if ((scan.IsSkinned || scan.HasNamedMeshes) && geometryOf[mesh.MeshName] != mesh.Geometry)
+                {
+                    node.MeshRef = null;
+                    node.Problems.Add(("mesh.leftOut", "another mesh of the model has the same name, and only the first one is converted"));
+                }
+                if (node != root && node is { MeshRef: not null, Skinned: false }) G.Stats.FbxSubPartNodes++;
             }
-            else if (scan.HasAllMeshes)
+            if (meshes.Count == 0)
             {
-                root.MeshRef = null;
-                root.Problems.Add(("mesh.leftOut", "the model file has no mesh"));
+                if (scan.IsSkinned) root.MarkSkinned();
+                else if (scan.HasAllMeshes) root.Problems.Add(("mesh.leftOut", "the model file has no mesh"));
+                else (root.MeshRef, root.MeshName) = (new UnityObjectReference(unityGuid, null), stem);
             }
-            IndexModelIds(fbxSt, pkgEntry, scan.Objects, parts);
+            fbxSt.SoleMeshId = shown.Count > 1 ? null : shown.Count == 1 ? nodeOf[shown[0].Id].Id : root.Id;
+            HashSet<string> shownIds = [.. shown.Select(mesh => mesh.Id)];
+            IndexModelIds(fbxSt, pkgEntry, scan.Objects,
+                o => (nodeOf[o.Id].Id, shownIds.Contains(o.Id), levelOf.TryGetValue(o.Id, out string? first) ? nodeOf[first].Id : null));
             ctx.StructureCache[unityGuid] = fbxSt;
             return fbxSt;
         }
@@ -389,15 +374,12 @@ internal static class SceneStructure
             }
             var (subNodeId, _, _, withoutNode) = TargetOf(inst.Sub, corr);
             bool component = d.ClassId is not ("4" or "1");
-            // Without a name, the target is an object below the root of a skinned model whose objects are not known.
-            bool isUnknown = withoutNode == null && !component && subNodeId == null && inst.Sub is { IsSkinnedModel: true, IsRootListed: true };
-            if (withoutNode is { IsBone: true } || isUnknown)
-            {
-                st.AnchorToNode[d.Anchor] = BoneNode(st, inst, withoutNode?.Name ?? "Bone");
-                continue;
-            }
-            string? cloneId = subNodeId != null ? inst.Map.GetValueOrDefault(subNodeId)
-                : !component || (inst.Sub.IsFbx && inst.Sub.Count == 1) ? inst.RootCloneId : null;
+            string? cloneId = subNodeId != null ? inst.Map.GetValueOrDefault(subNodeId) : null;
+            // An object that no file lists. The bones of a skinned model can be such objects.
+            if (cloneId == null && !component)
+                cloneId = withoutNode == null && inst.Sub is { IsSkinnedModel: true, IsRootListed: true } ? BoneNode(st, inst) : inst.RootCloneId;
+            if (cloneId == null && inst.Sub is { IsFbx: true, SoleMeshId: { } soleMeshId })
+                cloneId = IsModelRenderer(d.ClassId) ? inst.Map.GetValueOrDefault(soleMeshId) : inst.RootCloneId;
             if (cloneId != null) st.AnchorToNode[d.Anchor] = cloneId;
         }
 
@@ -546,17 +528,16 @@ internal static class SceneStructure
         return st;
     }
 
-    // The node of a bone, for the objects that the file attaches to it. The converter does not know the place of a bone.
-    private static string BoneNode(FileStructure st, InstanceClone inst, string name)
+    // The node of a bone that no file lists, for the objects that the file attaches to it.
+    private static string BoneNode(FileStructure st, InstanceClone inst)
     {
-        if (inst.Bones.TryGetValue(name, out string? known)) return known;
-        SceneNode node = SceneNode.Make(name);
+        if (inst.BoneId != null) return inst.BoneId;
+        SceneNode node = SceneNode.Make("Bone");
         node.IsBone = true;
         node.Father = inst.RootCloneId;
         node.Order = st.Count;
         st.Add(node);
-        inst.Bones[name] = node.Id;
-        return node.Id;
+        return inst.BoneId = node.Id;
     }
 
     // Objects that are above each other in a circle hang below no root. The first one that is found becomes a root.
@@ -581,7 +562,8 @@ internal static class SceneStructure
         "m_LocalScale.x", "m_LocalScale.y", "m_LocalScale.z",
     ];
     // The other changes that ApplyModification takes.
-    private static readonly HashSet<string> kObjectProps = ["m_Name", "m_IsActive", "m_Enabled", "m_CastShadows", "m_ReceiveShadows"];
+    private static readonly HashSet<string> kRendererProps = ["m_Enabled", "m_CastShadows", "m_ReceiveShadows"];
+    private static readonly HashSet<string> kObjectProps = ["m_Name", "m_IsActive", .. kRendererProps];
     private static readonly Regex kVolumeDocRe = new("^--- !u!114 ", RegexOptions.Multiline | RegexOptions.Compiled);
 
     private static readonly Dictionary<string, string> kModelClasses = new()
@@ -602,11 +584,20 @@ internal static class SceneStructure
     private static readonly Regex kModelIdRe = new(@"^ +([0-9]+): (?:(-?[0-9]+)\r?\n +second: )?(.*)$", RegexOptions.Multiline | RegexOptions.Compiled);
     private static readonly Regex kNewerModelIdsRe = new(@"^ +fileIdsGeneration: 2\r?$", RegexOptions.Multiline | RegexOptions.Compiled);
     private static readonly Regex kKeepsTopRe = new(@"^ +preserveHierarchy: 1\r?$", RegexOptions.Multiline | RegexOptions.Compiled);
-    private static readonly Regex kLevelRe = new("^(.+)_LOD[0-9]+$", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-    private static bool IsSameName(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+    private static readonly Regex kLevelRe = new("^(.+)_LOD([0-9]+)$", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    // A mesh of a model.
-    private sealed record ModelPart(string Id, string Name, string NodeId, bool IsBody, bool HasParts, bool IsOnBone);
+    // The meshes of a model that are a later level of another one: id -> id of the mesh with the first level. The import of
+    // the engine puts the levels of a mesh into one mesh.
+    private static Dictionary<string, string> LaterLevelsOf(List<FbxScanner.MeshNode> meshes)
+    {
+        List<(string Id, string Base, double Level)> levels = [.. meshes.Select(mesh => kLevelRe.Match(mesh.Name) is { Success: true } match
+            ? (mesh.Id, match.Groups[1].Value.ToLowerInvariant(), double.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture))
+            : (mesh.Id, mesh.Name.ToLowerInvariant(), -1.0))];
+        var first = new Dictionary<string, (string Id, double Level)>();
+        foreach (var (id, baseName, level) in levels)
+            if (!first.TryGetValue(baseName, out var known) || known.Level > level) first[baseName] = (id, level);
+        return levels.Where(mesh => mesh.Level > first[mesh.Base].Level).ToDictionary(mesh => mesh.Id, mesh => first[mesh.Base].Id);
+    }
 
     // The ids that an older model lists in its import settings. The class is in an id of that kind. HasNewerIds is set
     // for a model of the newer kind, whose ids are hashes, and KeepsTop for one that keeps a single object at the top
@@ -624,27 +615,29 @@ internal static class SceneStructure
         return (ids, kNewerModelIdsRe.IsMatch(settings), kKeepsTopRe.IsMatch(settings));
     }
 
+    private static FbxScanner.ModelObject? RootObject(List<FbxScanner.ModelObject> objects, bool keepsTop) =>
+        !keepsTop && objects.FindAll(o => o.Parent == null) is [var only] ? only : null;
+
     // The path of each object of a model below the root: a single object at the top is the root itself, unless the import
     // settings keep it. An object whose path another one has too is not in the result: its id is not known.
     private static Dictionary<string, string> ModelObjectPaths(List<FbxScanner.ModelObject> objects, bool keepsTop)
     {
         Dictionary<string, FbxScanner.ModelObject> byId = objects.ToDictionary(o => o.Id);
-        List<FbxScanner.ModelObject> tops = objects.FindAll(o => o.Parent == null);
         var paths = new Dictionary<string, string>();
-        if (tops.Count == 1 && !keepsTop) paths[tops[0].Id] = "";
+        if (RootObject(objects, keepsTop) is { } top) paths[top.Id] = "";
         string PathOf(FbxScanner.ModelObject o)
         {
-            if (paths.TryGetValue(o.Id, out string? known)) return known;
-            paths[o.Id] = ""; // ends a circle of parents, which only a damaged file has
-            return paths[o.Id] = $"{(o.Parent != null ? PathOf(byId[o.Parent]) : "")}/{o.Name}";
+            if (!paths.TryGetValue(o.Id, out string? known)) paths[o.Id] = known = $"{(o.Parent != null ? PathOf(byId[o.Parent]) : "")}/{o.Name}";
+            return known;
         }
         return objects.GroupBy(PathOf).Where(same => same.Count() == 1).ToDictionary(same => same.First().Id, same => same.Key);
     }
 
-    // The nodes of the ids that a model gives to its objects, and the names of the objects that have no node. An older
+    // The nodes of the ids that a model gives to its objects, and the names of the components that have no node. An older
     // model lists its ids. A newer one does not, and its ids come from `objects`; without them only the ids at the root
-    // are known.
-    private static void IndexModelIds(FileStructure st, PkgEntry entry, List<FbxScanner.ModelObject>? objects, List<ModelPart> parts)
+    // are known. `partOf` gives the node of an object. IsShown is set for a mesh that is not a later level or a collider.
+    private static void IndexModelIds(FileStructure st, PkgEntry entry, List<FbxScanner.ModelObject>? objects,
+        Func<FbxScanner.ModelObject, (string NodeId, bool IsShown, string? LevelOf)> partOf)
     {
         var (ids, hasNewerIds, keepsTop) = ReadModelIds(entry);
         string rootId = st.RootIds[0];
@@ -652,7 +645,8 @@ internal static class SceneStructure
         st.HasPartIds = paths != null;
         st.HasAllIds = paths != null && paths.Count == objects!.Count;
         st.IsRootListed = hasNewerIds;
-        foreach (string type in paths != null ? ["1", "4"] : new[] { "1", "4", "23" }) Index(ModelObjectId(type, ""), type, rootId);
+        foreach (string type in new[] { "1", "4" }) Index(ModelObjectId(type, ""), type, rootId);
+        if (paths == null) Index(ModelObjectId("23", ""), "23", st.SoleMeshId ?? rootId);
         foreach ((string id, string type, string name) in ids)
         {
             if (name == "//RootNode")
@@ -661,7 +655,7 @@ internal static class SceneStructure
                 if (IsModelRenderer(type) || type is "1" or "4") Index(id, type, rootId);
                 continue;
             }
-            List<ModelPart> named = parts.FindAll(p => p.Name == name);
+            List<FbxScanner.ModelObject> named = (objects ?? []).FindAll(o => o.Name == name && (o.HasMesh || !IsModelRenderer(type)));
             if (kModelClasses.ContainsKey(type)) IndexObject(id, type, name, named.Count == 1 ? named[0] : null);
         }
         if (paths == null) return;
@@ -670,25 +664,15 @@ internal static class SceneStructure
         foreach (FbxScanner.ModelObject o in objects!)
         {
             if (!paths.TryGetValue(o.Id, out string? objectPath)) continue;
-            ModelPart? part = parts.Find(p => p.Id == o.Id);
             string[] types = [.. objectPath.Length > 0 ? ["1", "4", .. kOtherModelClasses] : Array.Empty<string>(), .. o.HasMesh ? new[] { "23", "33", "137" } : []];
-            foreach (string type in types) IndexObject(ModelObjectId(type, objectPath), type, o.Name, part);
+            foreach (string type in types) IndexObject(ModelObjectId(type, objectPath), type, o.Name, o);
         }
 
-        void IndexObject(string id, string type, string name, ModelPart? part)
+        void IndexObject(string id, string type, string name, FbxScanner.ModelObject? o)
         {
-            // The node of a part has its place in the model, not in its parent, and the parts below it are beside it: a
-            // change of the place, or of a part with parts, has no counterpart.
-            if (part != null && (IsModelRenderer(type) || (type == "1" && !part.IsBody && !part.HasParts)))
-            {
-                Index(id, type, part.NodeId);
-                return;
-            }
-            Match level = kLevelRe.Match(name);
-            string baseName = level.Groups[1].Value;
-            ModelPart? near = level.Success && IsModelRenderer(type)
-                ? parts.Find(p => IsSameName(p.Name, baseName) || IsSameName(p.Name, $"{baseName}_LOD0")) : null;
-            st.ObjectsWithoutNode[id] = new ModelObjectWithoutNode(name, type, near?.NodeId, IsBone: st.IsSkinnedModel && part is null or { IsOnBone: true } && type is "1" or "4");
+            var part = o != null ? partOf(o) : default;
+            if (o != null && (type is "1" or "4" || (IsModelRenderer(type) && part.IsShown))) Index(id, type, part.NodeId);
+            else st.ObjectsWithoutNode[id] = new ModelObjectWithoutNode(name, type, IsModelRenderer(type) ? part.LevelOf : null);
         }
 
         void Index(string id, string type, string nodeId)
@@ -820,9 +804,14 @@ internal static class SceneStructure
         }
     }
 
-    // True for a file whose only object comes from a model: a mesh override with a target that no file lists is for it.
-    private static bool IsSingleModel(FileStructure st) =>
-        st.Count == 1 && (st.IsFbx || (st.InstanceClones?.Values.FirstOrDefault() is { } inst && IsSingleModel(inst.Sub)));
+    // The node of the mesh in a file that is one model with one mesh, and nothing else: a mesh override with a target that
+    // no file lists is for it. Null for another file.
+    private static string? SoleMeshOf(FileStructure st)
+    {
+        if (st.IsFbx) return st.SoleMeshId;
+        return st.InstanceClones?.Values.FirstOrDefault() is { } inst && st.Count == inst.Map.Count && SoleMeshOf(inst.Sub) is { } mesh
+            ? inst.Map.GetValueOrDefault(mesh) : null;
+    }
 
     // The name of an instance: its own, or that of its prefab.
     private static string InstanceName(Ctx ctx, UnityYamlDoc doc)
@@ -983,7 +972,7 @@ internal static class SceneStructure
             // A mesh collider (64) is not converted, nor a skinned (137) or a particle renderer (199) of a prefab.
             if (removed || modelObject?.Type == "64" || targetDoc?.ClassId is "64" or "137" or "199") continue;
             SceneNode? node = nodeId != null && type == "33" ? st.TryGet(map.GetValueOrDefault(nodeId)) : null;
-            if (node == null && modelObject == null && targetDoc == null && !HasAllIds(sub) && IsSingleModel(sub)) node = rootClone;
+            if (node == null && modelObject == null && targetDoc == null && !HasAllIds(sub) && SoleMeshOf(sub) is { } onlyMesh) node = st.TryGet(map.GetValueOrDefault(onlyMesh));
             if (node == null && nodeId == null && m.Target != null && IsOutdated(m.Target, modelObject)) continue;
             if (node == null)
             {
@@ -1115,7 +1104,7 @@ internal static class SceneStructure
             }
             list.Add(m);
         }
-        bool singleModel = IsSingleModel(sub);
+        SceneNode? soleMesh = SoleMeshOf(sub) is { } soleMeshId ? st.TryGet(map.GetValueOrDefault(soleMeshId)) : null;
         bool rootListed = IsRootListed(sub) || groupOrder.Any(target => TargetOf(sub, target).NodeId == sub.RootIds[0]);
         bool rootTrsApplied = false, rootNameApplied = false;
         foreach (string target in groupOrder)
@@ -1144,7 +1133,7 @@ internal static class SceneStructure
                 // An instance names its root, and places it: the first target with a name or a place is the root. Another
                 // change goes there only when the prefab has no second object.
                 bool isRoot = isKnownRoot || (!rootListed && (hasTrs ? rootTransformCorr == null && !rootTrsApplied
-                    : (hasName && !rootNameApplied) || (singleModel && rootTransformCorr == null)));
+                    : (hasName && !rootNameApplied) || (soleMesh != null && rootTransformCorr == null)));
                 if (!isRoot && IsOutdated(target, modelObject)) continue;
                 if (!isRoot)
                 {
@@ -1158,7 +1147,7 @@ internal static class SceneStructure
                 if (hasTrs) rootTrsApplied = true;
                 if (hasName) rootNameApplied = true;
                 if (!isKnownRoot) G.Stats.ModTargetFallbacks++;
-                node = rootClone;
+                node = soleMesh != null && used.All(kRendererProps.Contains) ? soleMesh : rootClone;
             }
             foreach (Modification m in groupMods)
                 ApplyModification(node, m.PropertyPath, m.Value, type);

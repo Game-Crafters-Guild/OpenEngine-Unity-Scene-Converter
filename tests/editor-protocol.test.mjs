@@ -170,6 +170,8 @@ test('--json: a run that stops gives its reason as the last line', () => {
             [['--list-scenes', notAPackage], /notes\.txt' is not a \.unitypackage file and not the folder of an extracted package$/],
             [['--pkg', damaged, '--scene', 'Alpha.unity', '--project', path.join(tmp, 'proj')], /is damaged or is not a \.unitypackage file/],
             [['--pkg', pkgDir, '--scene', 'Gamma.unity', '--project', path.join(tmp, 'proj')], /^scene 'Gamma\.unity' not found in package$/],
+            [['--pkg', path.join(tmp, 'gone'), '--scene', 'Alpha.unity', '--project', path.join(tmp, 'proj')], /gone' is not a \.unitypackage file and not the folder of an extracted package$/],
+            [['stray', '--pkg', pkgDir], /^Unknown arg: stray$/],
         ];
         for (const [args, reason] of cases) {
             const res = run([...args, '--json']);

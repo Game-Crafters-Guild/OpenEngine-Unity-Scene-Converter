@@ -232,11 +232,15 @@ reference illuminance:
 - A change of an instance finds its object in the prefab, in a prefab nested in
   it (the id of a nested object is computed, so no file has to list it), and in a
   model. An older model lists the ids of its objects in its import settings, and
-  the id in a newer model is a hash of the path of the object. A part of a model
-  takes changes of its renderer and its mesh, and of its name and whether it is
-  on when no part is below it. Every other change of a part, such as its place,
-  is left out and named. A change with an id that no object has is named too:
-  most likely an earlier version of the file had the object.
+  the id in a newer model is a hash of the path of the object. A change with an
+  id that no object has is left out and named: most likely an earlier version of
+  the file had the object.
+- Each object of a model becomes an entity with the parent, the place, the turn
+  and the size that it has in the file, so a part takes every change of an
+  instance, and an object can hang on a part. A model whose only mesh is at the
+  place of its root becomes one entity. The objects of a skinned model that have
+  no mesh can be bones, whose place is not known: what hangs below them is left
+  out and named.
 - An object shows the mesh that its reference names. An older model lists the ids
   of its meshes in its import settings, and the id in a newer model is a hash of
   the name of the mesh. The name of the object decides only when the model has no
@@ -255,7 +259,7 @@ converts everything else, and names the part in the report at the end (and in
 
 | Kind | What the scene goes without |
 |---|---|
-| `mesh.leftOut` | The mesh of the object: a builtin shape without a counterpart, an asset that is missing or not readable, or a model that does not have the mesh. The object never shows another mesh in its place. Also an object or a mesh on a bone or on a turned part of a skinned model, for example a hat: the place of such a part is not known. Also a model file without a mesh, and the second of two meshes of a skinned model with one name |
+| `mesh.leftOut` | The mesh of the object: a builtin shape without a counterpart, an asset that is missing or not readable, or a model that does not have the mesh. The object never shows another mesh in its place. Also an object or a mesh below a bone or a group of a skinned model, for example a hat: the place of such a part is not known. Also a model file without a mesh, and the second of two meshes of a model with one name |
 | `mesh.skinned` | The skinned mesh of the object, for example a character or a cloth |
 | `mesh.hidden` | The picture of the object: it is in the scene, but its renderer is off. Its surface fades out over a long distance in front of other objects, the converter cannot write this fade, and without it the surface would be a wall |
 | `renderer.embeddedSource` | The picture of the object, because its mesh or a material is stored in the scene or the prefab, not in a file of its own |
