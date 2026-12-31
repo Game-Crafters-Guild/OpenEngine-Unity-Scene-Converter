@@ -254,7 +254,8 @@ converts everything else, and names the part in the report at the end (and in
 
 | Kind | What the scene goes without |
 |---|---|
-| `mesh.leftOut` | The mesh of the object: a builtin shape without a counterpart, an asset that is missing or not readable, or a model that does not have the mesh. The object never shows another mesh in its place |
+| `mesh.leftOut` | The mesh of the object: a builtin shape without a counterpart, an asset that is missing or not readable, or a model that does not have the mesh. The object never shows another mesh in its place. Also a model that is placed without a prefab, when the name of its file does not start with `SM_` |
+| `mesh.skinned` | The skinned mesh of the object, for example a character or a cloth |
 | `mesh.hidden` | The picture of the object: it is in the scene, but its renderer is off. Its surface fades out over a long distance in front of other objects, the converter cannot write this fade, and without it the surface would be a wall |
 | `renderer.embeddedSource` | The picture of the object, because its mesh or a material is stored in the scene or the prefab, not in a file of its own |
 | `material.leftOut` | The material, because its file is missing or not readable: the mesh keeps the material of its model |
@@ -266,6 +267,12 @@ converts everything else, and names the part in the report at the end (and in
 | `prefab.reference` | One entry of the file that names two objects or a foreign prefab, and the first one stays; or the parent of an object that is above itself |
 | `terrain.leftOut` | The terrain: its ground, with the trees and details on it. The other objects are converted |
 | `volume.leftOut` | The volume profile, because it is missing or not readable |
+| `light.leftOut` | The spot light or the area light. Directional lights and point lights are converted |
+| `particles.leftOut` | The particle system or the visual effect |
+| `renderer.leftOut` | The line, the trail, the sprite, the billboard or the text in the scene |
+| `camera.leftOut` | The camera |
+| `component.leftOut` | A component that shows nothing by itself, such as a collider, a sound or an animator. Each class has a line, with the number of objects |
+| `script.leftOut` | A script that is a file of the package. Each script has a line |
 
 Parts with the same reason share a line, which names the first five and counts
 the others. `Wall x 3` stands for three objects of that name in one place. A part of an object that is switched off is not named, because the
@@ -501,12 +508,16 @@ All fixtures are synthetic; no licensed asset data is distributed.
 
 ## Limitations
 
-- Skinned meshes, characters (non-`SM_*` FBX), cameras and particles: skipped, and
-  counted in the stats. Lights: directional + point converted; spot/area skipped,
-  and counted in the stats.
-- Terrain: skipped with its trees and details. The report names each one
-  (`terrain.leftOut`), because it is often the ground of the scene.
-- Colliders and MonoBehaviours: skipped, not counted and not in the report.
+- Skinned meshes, terrain, particle systems, visual effects, lines, trails, sprites,
+  texts in the scene, cameras, spot lights, area lights, colliders, sounds,
+  animators and scripts: skipped. The report names each kind with the number of
+  objects (see [Parts that cannot be converted](#parts-that-cannot-be-converted)).
+- A model that is placed without a prefab: converted only when the name of its file
+  starts with `SM_`. The report names the others.
+- Not in the report: a component of another class, for example a joint, a wheel
+  collider or 2D physics, a script whose file is not in the package, a
+  component of an object in a canvas, and the lights and cameras inside a model file.
+  A script that a prefab instance removes or switches off is still in it.
 - Additional-light (point/spot) shadows: `--local-shadows` picks the policy.
   `faithful` (default) emits the source light's shadow flag plus a
   `Light.shadowResolutionTier` (engine 1/2/3 = Low/Medium/High) mapped from
@@ -521,8 +532,8 @@ All fixtures are synthetic; no licensed asset data is distributed.
   prefab-default value. `m_IsActive=0` drops are reported separately since
   they would leave meshes visible that Unity hides.
 - LODGroups: only the first level that shows a mesh is converted: its object and its renderer are on, and the converter can place the mesh. The source shows one level at a time, and a mesh of the engine has levels of its own. The report has the number of mesh objects that are left out (`lodGroup.laterLevels`). A group that is off or removed, or whose members a prefab instance changes, keeps all its levels. The engine changes the levels that come with a model at 50%, 20% and 8% of the height of the picture, when the model file has no distances of its own. When the group has other heights and a later level is a mesh of the same model, the object gets a `LODGroup.bias`, the mean of the differences, so its levels change at about the distance of the source. The engine measures the sphere around a mesh and the source the longest side of the group, so the distance differs by up to about 30% for a box-shaped object, and one value cannot match all switches of a group. The level bias in the quality settings of the source project is not in a package, so it is not in this value. The ordered source records stay in the library structure and the JSON report; the last height, below which the source hides the object, and the fades are not converted. Embedded mesh/material members are reported and omitted, and unapplied group overrides are explicit. See [LOD source records](docs/LodSourceRecords.md).
-- Counters for prefab-*internal* skipped content (e.g. lights inside a
-  prefab) count once per unique prefab, not per instance.
+- `lod groups seen` in the console counts the groups of a prefab once, not once for
+  each instance.
 
 ## Known geometry mirror (engine-side, not the converter)
 

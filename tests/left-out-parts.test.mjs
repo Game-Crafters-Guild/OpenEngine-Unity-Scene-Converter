@@ -74,6 +74,30 @@ test('objects that share a name, a path and a reason count as the number of them
     ]);
 });
 
+test('each kind of content that the converter skips is named, for the objects of the scene where it is on', () => {
+    const skipped = convertPackage('left-out-parts', 'SkippedKinds.unity');
+    assert.deepEqual(skipped.report, [
+        'mesh.leftOut: Rock: a model that is placed without a prefab is converted only when the name of its file starts with SM_',
+        'mesh.skinned: Hero, GuardWhole: a skinned mesh is not converted, so a character, a cloth or another moving model is missing',
+        'light.leftOut: Lamp: a spot light or an area light is not converted',
+        'particles.leftOut: Smoke: a particle system is not converted',
+        'renderer.leftOut: Rope: a line is not converted',
+        'renderer.leftOut: Sign: a sprite is not converted',
+        'renderer.leftOut: Sparks: a trail is not converted',
+        'camera.leftOut: MainCamera, GuardWhole: a camera is not converted',
+        'component.leftOut: Crate, GuardWhole, GuardWithLess: a BoxCollider is not converted',
+        'script.leftOut: Crate: the script Door.cs is not converted',
+    ]);
+    assert.match(skipped.entities.get('Crate'), /meshPrimitive = Cube/);
+});
+
+test('both ports skip the same components with the same words', () => {
+    const read = file => fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+    const components = [...read('src/convert.js').matchAll(/^    (\d+): \['([^']+)', '([^']+)'\],$/gm)].map(m => m.slice(1));
+    assert.ok(components.length > 0);
+    assert.deepEqual([...read('dotnet/UnityConverter/SkippedComponents.cs').matchAll(/^        \["(\d+)"\] = \("([^"]+)", "([^"]+)"\),$/gm)].map(m => m.slice(1)), components);
+});
+
 test('both ports have the same kinds, and each kind that they report is one of them', () => {
     const read = file => fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
     const kinds = [...read('src/convert.js').matchAll(/^    '([^']+)': \['(missing|changed|note)', '([^']+)'\],$/gm)].map(m => m.slice(1));
@@ -83,7 +107,8 @@ test('both ports have the same kinds, and each kind that they report is one of t
     const used = [read('src/convert.js'), ...csharp].flatMap(text => [
         ...text.matchAll(/(?:note(?:Dropped|LeftOut)|NoteDropped|LeftOutParts\.Note|Problems\.Add\(|[ .][lL]eaveOut)\(["']([^"']+)["']/g),
         ...text.matchAll(/onvertOrLeaveOut\(ctx,[^;]*?["']([\w.]+)["']/g),
-        ...text.matchAll(/kind: '([^']+)', reason/g)].map(m => m[1]));
+        ...text.matchAll(/kind: '([^']+)', reason/g),
+        ...text.matchAll(/^ +\d+: \['([^']+)', '/gm)].map(m => m[1]));
     assert.deepEqual([...new Set(used)].sort(), kinds.map(k => k[0]).sort());
 });
 

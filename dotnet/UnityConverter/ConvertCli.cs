@@ -468,10 +468,8 @@ internal static class ConvertCli
         G.Log($"mesh refs seeded from pack:{emitted.SeededMeshes} ({emitted.SeededFbxStems.Count} unique fbx extracted to {Materials.kModelSeedRel}/)");
         G.Log($"mesh refs UNRESOLVED:      {emitted.UnresolvedMeshes} ({emitted.UnresolvedFbxStems.Count} unique fbx)");
         G.Log($"unique static fbx used:    {emitted.UniqueFbx.Count}");
-        G.Log($"skipped skinned meshes:    {s.SkippedSkinned}");
-        G.Log($"skipped non-SM fbx nodes:  {s.SkippedNonStaticFbx}");
         G.Log($"skipped inactive meshes:   {s.SkippedInactive}");
-        G.Log($"lights converted:          {emitted.Lights} (dir+point; spot/area skipped: {s.SkippedLights})");
+        G.Log($"lights converted:          {emitted.Lights} (directional and point)");
         if (emitted.DirectionalsBeyondEngineCap > 0)
         {
             G.Log($"directionals beyond cap:   {emitted.DirectionalsBeyondEngineCap} (engine lights the strongest 4 — shadows from the primary only; the rest will not contribute)");
@@ -485,8 +483,6 @@ internal static class ConvertCli
             int[] lt = emitted.LocalShadowTiers;
             G.Log($"addl-light shadows:        faithful — {lt[1] + lt[2] + lt[3]} shadowed locals emitted (tier low/med/high: {lt[1]}/{lt[2]}/{lt[3]})");
         }
-        G.Log($"skipped cameras:           {s.SkippedCameras}");
-        G.Log($"skipped particle systems:  {s.SkippedParticles}");
         G.Log($"lod groups seen:           {s.LodGroups}");
         G.Log($"fbx sub-part nodes emitted:{s.FbxSubPartNodes} (multi-node prop children: glass/lids/drawers/arms)");
         G.Log($"mod-target root fallbacks: {s.ModTargetFallbacks}");

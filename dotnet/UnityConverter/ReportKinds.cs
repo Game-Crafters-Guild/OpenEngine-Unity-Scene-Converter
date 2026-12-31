@@ -17,11 +17,16 @@ internal static class ReportKinds
         ("terrain.leftOut", "missing", "Terrains"),
         ("prefab.leftOut", "missing", "Prefabs"),
         ("mesh.leftOut", "missing", "Meshes"),
+        ("mesh.skinned", "missing", "Skinned meshes"),
         ("renderer.embeddedSource", "missing", "Meshes and materials stored in a scene or a prefab"),
         ("mesh.hidden", "missing", "Hidden meshes"),
         ("material.leftOut", "missing", "Materials"),
         ("texture.leftOut", "missing", "Textures"),
         ("volume.leftOut", "missing", "Volume profiles"),
+        ("light.leftOut", "missing", "Spot and area lights"),
+        ("particles.leftOut", "missing", "Particle systems and visual effects"),
+        ("renderer.leftOut", "missing", "Lines, trails, sprites, billboards, and texts"),
+        ("camera.leftOut", "missing", "Cameras"),
         ("mesh.defaultMaterials", "changed", "Default materials"),
         ("material", "changed", "Material settings"),
         ("lodGroup.levelMaterial", "changed", "Materials of later levels of detail"),
@@ -31,6 +36,8 @@ internal static class ReportKinds
         ("volume grade", "changed", "Post-processing settings"),
         ("renderer.shadowCasting", "changed", "Two-sided shadows"),
         ("lodGroup.laterLevels", "note", "Meshes of later levels of detail"),
+        ("component.leftOut", "note", "Components without a counterpart"),
+        ("script.leftOut", "note", "Scripts"),
     ];
 
     // The entries of the report, each line once: missing content first, then changed content, then notes.
