@@ -48,6 +48,7 @@ internal static class Materials
     // ------------------------------------------------------ .mat parsing ---
     public sealed class UnityMatInfo
     {
+        public string AssetPath = "";
         public string? ShaderGuid;
         public readonly HashSet<string> Keywords = [];
         public string RenderType = "";
@@ -199,14 +200,19 @@ internal static class Materials
         }
     }
 
-    public static AssetRef? ResolveTexture(Ctx ctx, string? unityTexGuid, string? texKind)
+    // `info` is the material that uses the texture: the report names it when the package does not have the texture.
+    public static AssetRef? ResolveTexture(Ctx ctx, UnityMatInfo info, string? unityTexGuid, string? texKind)
     {
         if (string.IsNullOrEmpty(unityTexGuid)) return null;
         string kind = texKind ?? "color";
         string cacheKey = ctx.Texc != null ? $"{unityTexGuid}|{kind}" : unityTexGuid;
+        string guid = unityTexGuid.ToLowerInvariant();
+        PkgEntry? e = ctx.PkgGet(guid);
+        if (e == null)
+            LeftOutParts.Note("texture.leftOut", info.AssetPath,
+                SceneStructure.kBuiltinGuids.Contains(guid) ? "it uses a texture that is built into Unity" : $"the package does not have its texture {guid}");
         if (G.TexRefCache.TryGetValue(cacheKey, out AssetRef? cached)) return cached;
         AssetRef? result = null;
-        PkgEntry? e = ctx.PkgGet(unityTexGuid.ToLowerInvariant());
         if (e != null)
         {
             string stem = Js.PathBasename(e.AssetPath, Js.PathExtname(e.AssetPath)).ToLowerInvariant();
@@ -292,8 +298,6 @@ internal static class Materials
         }
         else
         {
-            if (!SceneStructure.kBuiltinGuids.Contains(unityTexGuid.ToLowerInvariant()))
-                LeftOutParts.Note("texture.leftOut", unityTexGuid.ToLowerInvariant(), "the package does not have it");
             ctx.MatStats.TexUnresolved++;
         }
         G.TexRefCache[cacheKey] = result;
@@ -306,7 +310,7 @@ internal static class Materials
         {
             string? g = info.Tex(key);
             if (g == null) continue;
-            AssetRef? r = ResolveTexture(ctx, g, texKind);
+            AssetRef? r = ResolveTexture(ctx, info, g, texKind);
             if (r != null) return r;
         }
         return null;
@@ -686,7 +690,7 @@ internal static class Materials
         var textures = new JsonObj();
         void Bind(string slot, string? unityGuid, string texKind)
         {
-            AssetRef? r = unityGuid != null ? ResolveTexture(ctx, unityGuid, texKind) : null;
+            AssetRef? r = unityGuid != null ? ResolveTexture(ctx, info, unityGuid, texKind) : null;
             if (r == null) return;
             var t = new JsonObj();
             t["guid"] = r.Guid;
@@ -1037,7 +1041,7 @@ internal static class Materials
         var textures = new JsonObj();
         void Bind(string slot, string? guid)
         {
-            AssetRef? r = ResolveTexture(ctx, guid, "color");
+            AssetRef? r = ResolveTexture(ctx, info, guid, "color");
             if (r == null) return;
             var t = new JsonObj();
             t["guid"] = r.Guid;
@@ -1078,7 +1082,9 @@ internal static class Materials
     {
         PkgEntry e = ctx.PkgGet(guid) ?? throw new InvalidDataException($"the package does not have the material {guid}");
         if (Js.PathExtname(e.AssetPath).ToLowerInvariant() != ".mat") throw new InvalidDataException("it is no material file");
-        return ParseUnityMat(LeftOutParts.ReadAsset(e)) ?? throw new InvalidDataException("it holds no material");
+        UnityMatInfo info = ParseUnityMat(LeftOutParts.ReadAsset(e)) ?? throw new InvalidDataException("it holds no material");
+        info.AssetPath = e.AssetPath;
+        return info;
     }
 
     // Generate (once) the .material for a Unity material guid. Null when it needs no override (plain) or is a builtin

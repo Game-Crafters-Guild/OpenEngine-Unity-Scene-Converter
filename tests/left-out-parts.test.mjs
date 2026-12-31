@@ -12,7 +12,7 @@ const { status, stderr, report, entries, entities } = convertPackage('left-out-p
 test('the scene converts to its end, with every part that is fine', () => {
     assert.equal(status, 0, stderr);
     for (const [name, mesh] of [['First', 'Cube'], ['BadMaterial', 'Cube'], ['Loop', 'Cube'], ['Lid', 'Sphere'], ['Handle', 'Capsule'], ['Last', 'Cube'],
-        ['LostMaterial', 'Cube'], ['RubbishMaterial', 'Cube'], ['NoDataMaterial', 'Cube'], ['LostTexture', 'Cube'], ['CircleA', 'Cube'], ['CircleB', 'Sphere']])
+        ['LostMaterial', 'Cube'], ['RubbishMaterial', 'Cube'], ['NoDataMaterial', 'Cube'], ['LostTexture', 'Cube'], ['BuiltinTexture', 'Cube'], ['CircleA', 'Cube'], ['CircleB', 'Sphere']])
         assert.match(entities.get(name) ?? '', new RegExp(`meshPrimitive = ${mesh}`), name);
     for (const name of ['Broken1', 'Broken6', 'NoMesh', 'PropWithBadOverrides'])
         assert.doesNotMatch(entities.get(name), /MeshRenderer/, `${name} draws no wrong mesh`);
@@ -33,7 +33,8 @@ test('the report names each part that is left out, with its path and the reason'
         'material.leftOut: Assets/Materials/Rubbish.mat: it holds no material',
         'material.leftOut: BadMaterial: slot 0: Invalid source reference not-a-guid/2100000',
         'material.leftOut: LostMaterial: the package does not have the material a000000000000000000000000000000d',
-        'texture.leftOut: a000000000000000000000000000000e: the package does not have it',
+        'texture.leftOut: Assets/Materials/Glow.mat: it uses a texture that is built into Unity',
+        'texture.leftOut: Assets/Materials/Paint.mat, Assets/Materials/Glow.mat: the package does not have its texture a000000000000000000000000000000e',
         'volume.leftOut: Look: the package does not have the volume profile a000000000000000000000000000000f',
         'lodGroup.leftOut: Group: Unresolved LODGroup renderer a0000000000000000000000000000001/9999',
         'prefab.override: PropWithBadOverrides: Invalid material array size 99999 (Assets/Prefabs/Prop.prefab)',
@@ -50,7 +51,7 @@ test('an entry says what it means for the scene, in words for a user, and how ma
     const groups = new Map();
     for (const { effect, title, count } of entries) groups.set(`${effect}: ${title}`, (groups.get(`${effect}: ${title}`) ?? 0) + count);
     assert.deepEqual([...groups], [['missing: Terrains', 3], ['missing: Prefabs', 3], ['missing: Meshes', 10], ['missing: Materials', 4],
-        ['missing: Textures', 1], ['missing: Volume profiles', 1], ['changed: Level of detail groups', 1], ['changed: Changes of prefab instances', 4],
+        ['missing: Textures', 3], ['missing: Volume profiles', 1], ['changed: Level of detail groups', 1], ['changed: Changes of prefab instances', 4],
         ['changed: References in prefab files', 3]]);
 });
 
