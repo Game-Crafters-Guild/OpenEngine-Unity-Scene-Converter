@@ -1,0 +1,116 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &1000
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 919132149155446097, guid: 9000000000000000000000000000000e, type: 3}
+      propertyPath: m_Name
+      value: Knight
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: 9000000000000000000000000000000e, type: 3}
+--- !u!1 &1100 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: -417878991522404143, guid: 9000000000000000000000000000000e, type: 3}
+  m_PrefabInstance: {fileID: 1000}
+--- !u!33 &1102
+MeshFilter:
+  m_GameObject: {fileID: 1100}
+  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!23 &1103
+MeshRenderer:
+  m_GameObject: {fileID: 1100}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_Materials:
+  - {fileID: 0}
+--- !u!108 &1108
+Light:
+  m_GameObject: {fileID: 1100}
+  m_Enabled: 1
+  m_Type: 2
+  m_Color: {r: 1, g: 0.5, b: 0.25, a: 1}
+  m_Intensity: 2
+  m_Range: 5
+  m_Shadows:
+    m_Type: 0
+--- !u!4 &1200 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -3306666008307857078, guid: 9000000000000000000000000000000e, type: 3}
+  m_PrefabInstance: {fileID: 1000}
+--- !u!1001 &1300
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 1200}
+    m_Modifications:
+    - target: {fileID: 919132149155446097, guid: 9000000000000000000000000000000b, type: 3}
+      propertyPath: m_Name
+      value: Gem
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: 9000000000000000000000000000000b, type: 3}
+--- !u!1001 &2000
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 919132149155446097, guid: 9000000000000000000000000000000f, type: 3}
+      propertyPath: m_Name
+      value: Smith
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: 9000000000000000000000000000000f, type: 3}
+--- !u!1001 &3000
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 919132149155446097, guid: 90000000000000000000000000000010, type: 3}
+      propertyPath: m_Name
+      value: Scribe
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: 90000000000000000000000000000010, type: 3}
+--- !u!4 &3100 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 7876023681238672744, guid: 90000000000000000000000000000010, type: 3}
+  m_PrefabInstance: {fileID: 3000}
+--- !u!1001 &3200
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 3100}
+    m_Modifications:
+    - target: {fileID: 919132149155446097, guid: 9000000000000000000000000000000b, type: 3}
+      propertyPath: m_Name
+      value: Cap
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: 9000000000000000000000000000000b, type: 3}
+--- !u!1001 &4000
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 919132149155446097, guid: 90000000000000000000000000000011, type: 3}
+      propertyPath: m_Name
+      value: Marker
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: 90000000000000000000000000000011, type: 3}
+--- !u!1001 &5000
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 0}
+    m_Modifications: []
+  m_SourcePrefab: {fileID: 100100000, guid: 90000000000000000000000000000013, type: 3}
+--- !u!4 &5100 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 400000, guid: 90000000000000000000000000000013, type: 3}
+  m_PrefabInstance: {fileID: 5000}
+--- !u!1001 &5200
+PrefabInstance:
+  m_Modification:
+    m_TransformParent: {fileID: 5100}
+    m_Modifications:
+    - target: {fileID: 919132149155446097, guid: 9000000000000000000000000000000b, type: 3}
+      propertyPath: m_Name
+      value: Stool
+      objectReference: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: 9000000000000000000000000000000b, type: 3}

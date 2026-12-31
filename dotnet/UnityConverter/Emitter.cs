@@ -315,7 +315,7 @@ internal static class Emitter
     // Without its model, a hat or a lamp on a bone would lie at the feet of the missing character.
     private static void LeaveOutOnBone(SceneNode node, Action<string, string> leaveOut)
     {
-        const string kReason = "it is on a bone of a skinned model, and a skinned model is not converted";
+        const string kReason = "it is on a bone or a turned part of a skinned model, and the place of such a part is not known";
         if ((node.MeshRef != null || node.MeshPrimitive != null) && !node.Skinned && node.RendererEnabled) leaveOut("mesh.leftOut", kReason);
         if (node.Light is { Enabled: true, Type: not null }) leaveOut("light.leftOut", kReason);
         SceneStructure.RemoveMesh(node);
@@ -341,7 +341,7 @@ internal static class Emitter
             if (!n.Active) return;
             void LeaveOut(string kind, string reason) => LeftOutParts.Note(kind, st.ObjectPath(nid), reason, nid);
             foreach ((string kind, string reason) in n.Problems) LeaveOut(kind, reason);
-            if (isOnBone) LeaveOutOnBone(n, LeaveOut);
+            if (isOnBone || n.IsBone) LeaveOutOnBone(n, LeaveOut);
             foreach ((string classId, bool isOn) in n.SkippedComponents)
                 if (isOn) LeaveOut(SkippedComponents.kReports[classId].Kind, SkippedComponents.kReports[classId].Reason);
             if (n.Light is { Enabled: true, Type: null }) LeaveOut("light.leftOut", "a spot light or an area light is not converted");

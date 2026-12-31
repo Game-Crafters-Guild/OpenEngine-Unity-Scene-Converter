@@ -47,7 +47,7 @@ internal sealed class SceneNode
     public bool ReceiveShadows = true;
     public bool RendererEnabled = true;
     public bool Skinned;
-    public bool IsBone; // an object of a skinned model that has no mesh of its own
+    public bool IsBone; // a bone of a skinned model, or a mesh of the model on one: its place is not known
     public LightInfo? Light;
     public double? UrpShadowTier;
     public Dictionary<string, bool> SkippedComponents = []; // class id of SkippedComponents.kReports -> is it on
@@ -116,6 +116,7 @@ internal sealed record ModelObjectWithoutNode(string Name, string Type, string? 
 internal sealed class FileStructure
 {
     public bool IsFbx;
+    public bool IsSkinnedModel;
     public bool IsRootListed; // of a model: the ids at its root are known
     public bool HasPartIds; // of a model: the ids below its root are known
     public bool? HasAllIds; // see SceneStructure.HasAllIds; set at once for a model

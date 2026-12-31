@@ -7,23 +7,26 @@ namespace GameEngine.UnityConverter;
 /// Binary-FBX node-table scanner — port of the convert.js multi-node prop
 /// recovery. Reads the Objects/Connections/GlobalSettings node table (never
 /// the geometry payloads) and returns the mesh-bearing nodes with their rest
-/// model-frame offsets. Returns null for ASCII/single-mesh/unreadable FBX.
+/// model-frame offsets. An ASCII or unreadable FBX has no nodes.
 internal static class FbxScanner
 {
     public const double kFbxCmToMeters = 0.01;
     public static readonly Regex kFbxAuxNodeRe = new(
         @"(_LOD[0-9]+$|^UCX_|^UBX_|^USP_|^UCP_|_?collider$|_?collision$)",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex kSkinInTextFbxRe = new(@"^\s*Deformer:.*""Skin""", RegexOptions.Multiline | RegexOptions.Compiled);
 
     public sealed class MeshNode
     {
         public required string Id;
         public required string Name;
         public required string MeshName; // the name that the engine gives to the mesh: that of the geometry, or of the node
+        public required string Geometry;
         public string? Parent;
         public double[] Offset = [0, 0, 0];
         public bool HasParts; // another mesh is below it
         public bool IsSkinned;
+        public bool IsOnBone; // or below a turned mesh of a skinned model: the offset is not its place
     }
 
     /// A node of a model, with or without a mesh.
@@ -33,7 +36,9 @@ internal static class FbxScanner
     public sealed class Scan
     {
         public List<MeshNode> Meshes = [];
-        public List<ModelObject> Objects = [];
+        public List<ModelObject>? Objects; // null when the file is not readable
+        public bool IsSkinned;
+        public bool HasAllMeshes; // an older file has its meshes in the nodes of the objects, and they are not read
         // A model with named geometry (e.g. "Mesh.011") stays whole: several nodes can have one name there.
         public bool CanSplit;
         // Id of a mesh -> name of its node; see Resolvers.ModelMeshName.
@@ -174,6 +179,7 @@ internal static class FbxScanner
         public required string Name;
         public double[] LclT = [0, 0, 0];
         public double[] Pivot = [0, 0, 0];
+        public bool IsTurned;
         public string? Parent;
         public bool Mesh;
         public string MeshName = "";
@@ -182,7 +188,7 @@ internal static class FbxScanner
         public double[]? Offset;
     }
 
-    public static Scan? ScanFbxMeshNodes(PkgEntry entry)
+    public static Scan ScanFbxMeshNodes(PkgEntry entry)
     {
         if (!G.FbxNodeCache.TryGetValue(entry.Dir, out Scan? scan))
         {
@@ -192,9 +198,9 @@ internal static class FbxScanner
         return scan;
     }
 
-    private static Scan? ReadFbxMeshNodes(string file)
+    private static Scan ReadFbxMeshNodes(string file)
     {
-        ParsedFbx? fbx;
+        ParsedFbx? fbx = null;
         byte[] data = File.ReadAllBytes(file);
         try
         {
@@ -202,13 +208,12 @@ internal static class FbxScanner
         }
         catch
         {
-            return null;
+            // The file is damaged.
         }
-        if (fbx == null) return null;
-        FbxNode? objects = fbx.Roots.FirstOrDefault(r => r.Name == "Objects");
+        FbxNode? objects = fbx?.Roots.FirstOrDefault(r => r.Name == "Objects");
+        if (fbx == null || objects == null) return new Scan { IsSkinned = kSkinInTextFbxRe.IsMatch(Encoding.Latin1.GetString(data)) };
         FbxNode? conns = fbx.Roots.FirstOrDefault(r => r.Name == "Connections");
         FbxNode? gs = fbx.Roots.FirstOrDefault(r => r.Name == "GlobalSettings");
-        if (objects == null) return null;
 
         double unitScaleFactor = 1;
         if (gs != null)
@@ -231,6 +236,8 @@ internal static class FbxScanner
             return [At(4), At(5), At(6)];
         }
 
+        bool IsTurned(FbxNode? p70) => ((string[])["Lcl Rotation", "PreRotation"]).Any(key => Vec3(p70, key).Any(angle => Math.Abs(angle) > 1e-3));
+
         var models = new Dictionary<string, Model>();
         var modelOrder = new List<string>();
         var geometryNames = new Dictionary<string, string>();
@@ -244,7 +251,7 @@ internal static class FbxScanner
                 geometryNames[id] = (o.Props.Count > 1 ? Js.ToJsString(o.Props[1] ?? "") : "").Split('\0')[0];
                 continue;
             }
-            if (o.Name == "Deformer" && o.Props.Count > 2 && (o.Props[2] as string) == "Skin") skins.Add(id);
+            if (o.Name == "Deformer" && o.Props.Contains("Skin")) skins.Add(id);
             if (o.Name != "Model") continue;
             FbxNode? p70 = o.Children.FirstOrDefault(c => c.Name == "Properties70");
             var model = new Model
@@ -253,6 +260,7 @@ internal static class FbxScanner
                 Name = (o.Props.Count > 1 ? Js.ToJsString(o.Props[1] ?? "") : "").Split('\0')[0],
                 LclT = Vec3(p70, "Lcl Translation"),
                 Pivot = Vec3(p70, "RotationPivot"),
+                IsTurned = IsTurned(p70),
             };
             if (!models.ContainsKey(id)) modelOrder.Add(id);
             models[id] = model;
@@ -288,6 +296,14 @@ internal static class FbxScanner
         foreach (Model m in models.Values.Where(m => m.Mesh))
             for (string? above = m.Parent; above != null && !models[above].HasParts; above = models[above].Parent)
                 models[above].HasParts = true;
+        // The offset is right only below objects that are not turned, and an instance can move a bone.
+        bool IsOnBone(Model m)
+        {
+            var above = new HashSet<string>();
+            for (string? id = m.Parent; id != null && above.Add(id); id = models[id].Parent)
+                if (!models[id].Mesh || models[id].IsTurned) return true;
+            return false;
+        }
         var result = new List<MeshNode>();
         foreach (string id in modelOrder)
         {
@@ -295,14 +311,16 @@ internal static class FbxScanner
             if (!m.Mesh) continue;
             double[] a = AccLclT(m.Id);
             m.Offset = [(a[0] + m.Pivot[0]) * cm, (a[1] + m.Pivot[1]) * cm, (a[2] + m.Pivot[2]) * cm];
-            result.Add(new MeshNode { Id = m.Id, Name = m.Name, MeshName = m.MeshName.Length > 0 ? m.MeshName : m.Name, Parent = m.Parent, Offset = m.Offset, HasParts = m.HasParts,
-                IsSkinned = m.Geometry != null && skinnedGeometries.Contains(m.Geometry) });
+            result.Add(new MeshNode { Id = m.Id, Name = m.Name, MeshName = m.MeshName.Length > 0 ? m.MeshName : m.Name, Geometry = m.Geometry!, Parent = m.Parent, Offset = m.Offset,
+                HasParts = m.HasParts, IsSkinned = skinnedGeometries.Contains(m.Geometry!), IsOnBone = skins.Count > 0 && IsOnBone(m) });
         }
         return new Scan
         {
             Meshes = result,
             Objects = [.. modelOrder.Select(id => new ModelObject(id, models[id].Name, models[id].Parent, models[id].Mesh))],
             CanSplit = geometryNames.Values.All(name => name.Length == 0),
+            IsSkinned = skins.Count > 0,
+            HasAllMeshes = fbx.Version >= 7000,
         };
     }
 

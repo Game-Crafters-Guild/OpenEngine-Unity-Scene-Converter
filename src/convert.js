@@ -397,7 +397,7 @@ function makeNode(name) {
         laterLevelMaterials: {}, // "<name>/<slot>" -> guid, of the levels that the model has after this mesh
         castMode: 1, receiveShadows: true, rendererEnabled: true,
         skinned: false,
-        isBone: false, // an object of a skinned model that has no mesh of its own
+        isBone: false, // a bone of a skinned model, or a mesh of the model on one: its place is not known
         light: null,          // {type:'directional'|'point', color, intensity, range, shadows, enabled}
         urpShadowTier: null,  // UniversalAdditionalLightData tier (0/1/2 = low/med/high), if present
         skippedComponents: {}, // class id of kSkippedComponents -> is it on
@@ -960,7 +960,8 @@ function emitColorGradeBandLines(bands) {
 // default pose; Lcl Translation accumulates down the chain, the pivot does not).
 const kFbxCmToMeters = 0.01;          // Synty FBX author in centimetres (ufbx unit_meters)
 const kFbxAuxNodeRe = /(_LOD\d+$|^UCX_|^UBX_|^USP_|^UCP_|_?collider$|_?collision$)/i;
-const fbxNodeCache = new Map();       // folder of the asset -> scan (or null)
+const SKIN_IN_TEXT_FBX_RE = /^\s*Deformer:.*"Skin"/m;
+const fbxNodeCache = new Map();       // folder of the asset -> scan
 
 function parseFbxBinary(buf) {
     if (buf.toString('latin1', 0, 20) !== 'Kaydara FBX Binary  ') return null; // ASCII/other
@@ -1025,10 +1026,10 @@ function parseFbxBinary(buf) {
     return { version, roots };
 }
 
-// Returns { meshes: [{ id, name, meshName, parent, offset, hasParts, isSkinned }], canSplit, objects: [{ id, name, parent, mesh }] }: the
-// mesh-bearing nodes of an FBX, where offset is the node's rest position in the model frame (engine metres) and meshName
-// is the name that the engine gives to the mesh: that of the geometry, or of the node. `objects` are all nodes, also
-// those without a mesh, for which `mesh` is false. Null when the FBX is ASCII or unreadable.
+// Returns { meshes: [{ id, name, meshName, geometry, parent, offset, hasParts, isSkinned, isOnBone }], canSplit, objects: [{ id, name,
+// parent, mesh }], isSkinned, hasAllMeshes }: the mesh-bearing nodes of an FBX, where offset is the node's rest position in the model
+// frame (engine metres) and meshName is the name that the engine gives to the mesh: that of the geometry, or of the node. `objects` are
+// all nodes, also those without a mesh, for which `mesh` is false. An FBX that is ASCII or unreadable has no `objects` and no meshes.
 function scanFbxMeshNodes(entry) {
     if (fbxNodeCache.has(entry.dir)) return fbxNodeCache.get(entry.dir);
     const scan = readFbxMeshNodes(assetFile(entry));
@@ -1036,14 +1037,13 @@ function scanFbxMeshNodes(entry) {
     return scan;
 }
 function readFbxMeshNodes(file) {
-    let fbx;
+    let fbx = null;
     const data = fs.readFileSync(file);
-    try { fbx = parseFbxBinary(data); } catch { return null; }
-    if (!fbx) return null;
-    const objects = fbx.roots.find(r => r.name === 'Objects');
+    try { fbx = parseFbxBinary(data); } catch { /* the file is damaged */ }
+    const objects = fbx?.roots.find(r => r.name === 'Objects');
+    if (!objects) return { meshes: [], canSplit: false, isSkinned: SKIN_IN_TEXT_FBX_RE.test(data.toString('latin1')), hasAllMeshes: false };
     const conns = fbx.roots.find(r => r.name === 'Connections');
     const gs = fbx.roots.find(r => r.name === 'GlobalSettings');
-    if (!objects) return null;
 
     let unitScaleFactor = 1;
     if (gs) {
@@ -1058,7 +1058,8 @@ function readFbxMeshNodes(file) {
         const p = p70.children.find(c => c.props[0] === key);
         return p ? [p.props[4], p.props[5], p.props[6]].map(x => typeof x === 'number' ? x : 0) : [0, 0, 0];
     };
-    const models = new Map(); // id -> { id, name, lclT, pivot, parent, mesh }
+    const isTurned = p70 => ['Lcl Rotation', 'PreRotation'].some(key => vec3(p70, key).some(angle => Math.abs(angle) > 1e-3));
+    const models = new Map(); // id -> { id, name, lclT, pivot, isTurned, parent, mesh }
     const geometryNames = new Map();
     const skins = new Set(), skinnedGeometries = new Set();
     for (const o of objects.children) {
@@ -1067,7 +1068,7 @@ function readFbxMeshNodes(file) {
             geometryNames.set(id, String(o.props[1] || '').split('\x00')[0]);
             continue;
         }
-        if (o.name === 'Deformer' && o.props[2] === 'Skin') skins.add(id);
+        if (o.name === 'Deformer' && o.props.includes('Skin')) skins.add(id);
         if (o.name !== 'Model') continue;
         const p70 = o.children.find(c => c.name === 'Properties70');
         models.set(id, {
@@ -1075,6 +1076,7 @@ function readFbxMeshNodes(file) {
             name: String(o.props[1] || '').split('\x00')[0],
             lclT: vec3(p70, 'Lcl Translation'),
             pivot: vec3(p70, 'RotationPivot'),
+            isTurned: isTurned(p70),
             parent: null,
             mesh: false,
         });
@@ -1100,15 +1102,30 @@ function readFbxMeshNodes(file) {
     };
     for (const m of models.values())
         for (let p = m.mesh && models.get(m.parent); p && !p.hasParts; p = models.get(p.parent)) p.hasParts = true;
+    // The offset is right only below objects that are not turned, and an instance can move a bone.
+    const isOnBone = m => {
+        const above = new Set();
+        for (let p = models.get(m.parent); p && !above.has(p); p = models.get(p.parent)) {
+            if (!p.mesh || p.isTurned) return true;
+            above.add(p);
+        }
+        return false;
+    };
     const out = [];
     for (const m of models.values()) {
         if (!m.mesh) continue;
         const a = accLclT(m.id);
         m.offset = [(a[0] + m.pivot[0]) * cm, (a[1] + m.pivot[1]) * cm, (a[2] + m.pivot[2]) * cm];
-        out.push({ id: m.id, name: m.name, meshName: m.meshName || m.name, parent: m.parent, offset: m.offset, hasParts: !!m.hasParts, isSkinned: skinnedGeometries.has(m.geometry) });
+        out.push({ id: m.id, name: m.name, meshName: m.meshName || m.name, geometry: m.geometry, parent: m.parent, offset: m.offset, hasParts: !!m.hasParts,
+            isSkinned: skinnedGeometries.has(m.geometry), isOnBone: skins.size > 0 && isOnBone(m) });
     }
     // A model with named geometry (e.g. "Mesh.011") stays whole: several nodes can have one name there.
-    return { meshes: out, canSplit: ![...geometryNames.values()].some(Boolean), objects: [...models.values()].map(({ id, name, parent, mesh }) => ({ id, name, parent, mesh })) };
+    return {
+        meshes: out, canSplit: ![...geometryNames.values()].some(Boolean),
+        objects: [...models.values()].map(({ id, name, parent, mesh }) => ({ id, name, parent, mesh })),
+        isSkinned: skins.size > 0,
+        hasAllMeshes: fbx.version >= 7000, // an older file has its meshes in the nodes of the objects, and they are not read
+    };
 }
 
 // Build the node structure of a Unity YAML file (scene or prefab).
@@ -1137,8 +1154,9 @@ function buildFileStructure(ctx, unityGuid, stack) {
             hasPartIds: false, hasAllIds: false, // set when the ids below the root are known, and when none is missing
             rootIds: [root.id], removedIds: new Set(),
         };
-        const parts = []; // { id, name, nodeId, isBody, hasParts } of each mesh
-        const scan = scanFbxMeshNodes(pkgEntry);
+        const parts = []; // { id, name, nodeId, isBody, hasParts, isOnBone } of each mesh
+        const scan = scanFbxMeshNodes(pkgEntry), { meshes, canSplit } = scan;
+        st.isSkinnedModel = scan.isSkinned;
         // Split a multi-node prop into root + one child per extra mesh node so
         // the sub-parts (glass, lids, drawers, telescope tube) are emitted. Each
         // child binds its named submesh (Mesh.Name == FBX node name) at the rest
@@ -1153,40 +1171,50 @@ function buildFileStructure(ctx, unityGuid, stack) {
         // rest offset — or every offset sub-part mirrors to the wrong side of its
         // parent (telescope arm, cart door). Verified against the engine's own
         // spawn_model oracle: scope Arm_01 raw x=-0.1418 -> engine x=+0.1418.
-        if (scan) {
-            const { meshes, canSplit } = scan;
-            if (meshes.length) {
-                const found = meshes.find(n => n.name === stem) || meshes.find(n => n.parent === null) || meshes[0];
-                // Of a mesh with levels, the body is level 0, also when the file lists a later level first.
-                const [, base] = /^(.+)_LOD\d+$/i.exec(found.name) ?? [];
-                const rootScan = (base && meshes.find(n => n.name.toLowerCase() === `${base}_lod0`.toLowerCase())) || found;
-                // The object of a skinned model has no mesh of its own: an instance can switch off each skinned mesh.
-                const body = rootScan.isSkinned ? null : rootScan, bodyOffset = body?.offset ?? [0, 0, 0];
-                if (body) {
-                    root.meshName = body.meshName;
-                    parts.push({ id: body.id, name: body.name, nodeId: root.id, isBody: true });
-                } else root.meshRef = null;
-                for (const sn of canSplit || !body ? meshes : []) {
-                    if (sn === body || (sn !== rootScan && kFbxAuxNodeRe.test(sn.name))) continue;
-                    const child = makeNode(sn.name);
-                    child.meshRef = { guid: unityGuid, fileID: null };
-                    child.meshName = sn.meshName;
-                    if (sn.isSkinned) markSkinned(child);
-                    child.pos = [
-                        -(sn.offset[0] - bodyOffset[0]),
-                        sn.offset[1] - bodyOffset[1],
-                        sn.offset[2] - bodyOffset[2],
-                    ];
-                    child.father = root.id;
-                    child.order = st.nodes.size;
-                    st.nodes.set(child.id, child);
-                    root.children.push(child.id);
-                    parts.push({ id: sn.id, name: sn.name, nodeId: child.id, hasParts: sn.hasParts });
-                    if (!sn.isSkinned) stats.fbxSubPartNodes++;
+        if (meshes.length) {
+            const found = meshes.find(n => n.name === stem) || meshes.find(n => n.parent === null) || meshes[0];
+            // Of a mesh with levels, the body is level 0, also when the file lists a later level first.
+            const [, base] = /^(.+)_LOD\d+$/i.exec(found.name) ?? [];
+            const rootScan = (base && meshes.find(n => n.name.toLowerCase() === `${base}_lod0`.toLowerCase())) || found;
+            // The object of a skinned model has no mesh of its own: each mesh has its own place, name and switch.
+            const body = scan.isSkinned ? null : rootScan, bodyOffset = body?.offset ?? [0, 0, 0];
+            if (body) {
+                root.meshName = body.meshName;
+                parts.push({ id: body.id, name: body.name, nodeId: root.id, isBody: true });
+            } else root.meshRef = null;
+            const geometryOf = new Map(); // name of a mesh -> the first geometry with it, which the engine takes for the name
+            for (const sn of canSplit || !body ? meshes : []) {
+                if (sn === body || (sn !== rootScan && kFbxAuxNodeRe.test(sn.name))) continue;
+                const child = makeNode(sn.name);
+                child.meshRef = { guid: unityGuid, fileID: null };
+                child.meshName = sn.meshName;
+                child.isBone = sn.isOnBone && !sn.isSkinned;
+                if (!geometryOf.has(sn.meshName)) geometryOf.set(sn.meshName, sn.geometry);
+                if (sn.isSkinned) markSkinned(child);
+                else if (!body && geometryOf.get(sn.meshName) !== sn.geometry) {
+                    child.meshRef = null;
+                    child.problems.push({ kind: 'mesh.leftOut', reason: 'another mesh of the model has the same name, and only the first one is converted' });
                 }
+                child.pos = [
+                    -(sn.offset[0] - bodyOffset[0]),
+                    sn.offset[1] - bodyOffset[1],
+                    sn.offset[2] - bodyOffset[2],
+                ];
+                child.father = root.id;
+                child.order = st.nodes.size;
+                st.nodes.set(child.id, child);
+                root.children.push(child.id);
+                parts.push({ id: sn.id, name: sn.name, nodeId: child.id, hasParts: sn.hasParts, isOnBone: child.isBone });
+                if (child.meshRef && !child.skinned && !child.isBone) stats.fbxSubPartNodes++;
             }
+        } else if (scan.isSkinned) {
+            root.meshRef = null;
+            markSkinned(root);
+        } else if (scan.hasAllMeshes) {
+            root.meshRef = null;
+            root.problems.push({ kind: 'mesh.leftOut', reason: 'the model file has no mesh' });
         }
-        indexModelIds(st, pkgEntry, scan?.objects, parts, !!scan?.meshes.some(mesh => mesh.isSkinned));
+        indexModelIds(st, pkgEntry, scan.objects, parts);
         ctx.structureCache.set(unityGuid, st);
         return st;
     }
@@ -1322,11 +1350,13 @@ function buildFileStructure(ctx, unityGuid, stack) {
             continue;
         }
         const { nodeId: subNodeId, object } = targetOf(inst.sub, corr);
-        if (object?.isBone) {
-            st.anchorToNode.set(d.anchor, boneNode(st, inst, object.name));
+        const component = d.classId !== '4' && d.classId !== '1';
+        // Without a name, the target is an object below the root of a skinned model whose objects are not known.
+        const isUnknown = !object && !component && !subNodeId && inst.sub.isSkinnedModel && inst.sub.isRootListed;
+        if (object?.isBone || isUnknown) {
+            st.anchorToNode.set(d.anchor, boneNode(st, inst, object?.name ?? 'Bone'));
             continue;
         }
-        const component = d.classId !== '4' && d.classId !== '1';
         const cloneId = subNodeId ? inst.map.get(subNodeId)
             : (!component || (inst.sub.isFbx && inst.sub.nodes.size === 1)) ? inst.rootCloneId : null;
         if (cloneId) st.anchorToNode.set(d.anchor, cloneId);
@@ -1513,7 +1543,7 @@ function modelObjectPaths(objects, keepsTop) {
 
 // The nodes of the ids that a model gives to its objects, and the names of the objects that have no node. An older model
 // lists its ids. A newer one does not, and its ids come from `objects`; without them only the ids at the root are known.
-function indexModelIds(st, entry, objects, parts, isSkinned) {
+function indexModelIds(st, entry, objects, parts) {
     const { ids, hasNewerIds, keepsTop } = readModelIds(entry);
     const index = (id, type, nodeId) => { st.anchorToNode.set(id, nodeId); st.anchorTypes.set(id, type); };
     const indexObject = (id, type, name, part) => {
@@ -1522,7 +1552,7 @@ function indexModelIds(st, entry, objects, parts, isSkinned) {
         if (part && (RENDERER_CLASSES[type] || (type === '1' && !part.isBody && !part.hasParts))) return index(id, type, part.nodeId);
         const [, base] = /^(.+)_LOD\d+$/i.exec(name) ?? [];
         const near = base && RENDERER_CLASSES[type] && parts.find(p => [base, `${base}_LOD0`].some(first => p.name.toLowerCase() === first.toLowerCase()));
-        const isBone = isSkinned && !part && (type === '1' || type === '4');
+        const isBone = st.isSkinnedModel && (!part || part.isOnBone) && (type === '1' || type === '4');
         st.objectsWithoutNode.set(id, { name, type, levelOf: near ? near.nodeId : null, isBone });
     };
     const paths = hasNewerIds && objects ? modelObjectPaths(objects, keepsTop) : null;
@@ -2205,7 +2235,7 @@ function emitAmbientLightLines(rs, verbose) {
 
 // Without its model, a hat or a lamp on a bone would lie at the feet of the missing character.
 function leaveOutOnBone(node, leaveOut) {
-    const reason = 'it is on a bone of a skinned model, and a skinned model is not converted';
+    const reason = 'it is on a bone or a turned part of a skinned model, and the place of such a part is not known';
     if ((node.meshRef?.guid || node.meshPrimitive) && !node.skinned && node.rendererEnabled) leaveOut('mesh.leftOut', reason);
     if (node.light?.enabled && node.light.type) leaveOut('light.leftOut', reason);
     removeMesh(node);
@@ -2235,7 +2265,7 @@ function emitScene(ctx, st, sceneName) {
         if (!n.active) return;
         const leaveOut = (kind, reason) => noteLeftOut(kind, objectPath(st, nid), reason, nid);
         for (const { kind, reason } of n.problems) leaveOut(kind, reason);
-        if (isOnBone) leaveOutOnBone(n, leaveOut);
+        if (isOnBone || n.isBone) leaveOutOnBone(n, leaveOut);
         for (const [classId, isOn] of Object.entries(n.skippedComponents)) if (isOn) leaveOut(...kSkippedComponents[classId]);
         if (n.light?.enabled && !n.light.type) leaveOut('light.leftOut', 'a spot light or an area light is not converted');
         const stored = lodSource.unsupportedBindings(n);

@@ -52,9 +52,34 @@ public sealed class ModelPartTests
         // Of the two skinned meshes, the cloak of the hero is off, and so is the body of the squire.
         Assert.Equal(
         [
-            "mesh.leftOut: Hero/Head/Lantern, Hero/Head/Hat, Guard/Head/Helmet: it is on a bone of a skinned model, and a skinned model is not converted",
+            "mesh.leftOut: Hero/Head/Lantern, Hero/Head/Hat, Guard/Head/Helmet: it is on a bone or a turned part of a skinned model, and the place of such a part is not known",
             "mesh.skinned: Hero/SM_Hero, Squire/Cloak, Guard/SM_Hero, Guard/Cloak: a skinned mesh is not converted, so a character, a cloth or another moving model is missing",
-            "light.leftOut: Hero/Head/Lantern: it is on a bone of a skinned model, and a skinned model is not converted",
+            "light.leftOut: Hero/Head/Lantern: it is on a bone or a turned part of a skinned model, and the place of such a part is not known",
         ], placed.Report);
+    }
+
+    [Fact]
+    public void AMeshOfASkinnedModelIsConvertedOnlyWhenItsPlaceAndItsGeometryAreKnown()
+    {
+        var scene = new ConvertedPackage("model-parts", "SkinnedModels.unity");
+        // The first mesh of Knight.fbx has no skin, and it is not the mesh of the object at the root.
+        Assert.Contains("position = (0, 1, 0)", scene.Entities["Clasp"]);
+        Assert.Contains("meshName = \"Clasp\"", scene.Entities["Clasp"]);
+        Assert.Contains("position = (0, 0.8, 0)", scene.Entities["Belt"]);
+        Assert.Contains("position = (-1, 0, 0)", scene.Entities["Hammer"]); // Smith.fbx has a name for each geometry
+        Assert.Contains("meshName = \"Cube\"", scene.Entities["Hammer"]);
+        Assert.DoesNotContain("MeshRenderer", scene.Entities["Knight"] + scene.Entities["Smith"]);
+        // Monk.fbx does not say which object the stool is attached to, so it is at the root.
+        Assert.Contains($"parent=\"{scene.Entities["Monk"].Split('"')[1]}\"", scene.Entities["Stool"]);
+        // The sword and the pouch are below a bone and below a turned mesh. Scribe.fbx is a text file, and Locator.fbx has no mesh.
+        Assert.Equal(["Belt", "Clasp", "Hammer", "Knight", "Monk", "Smith", "Stool"], scene.Entities.Keys.Order());
+        Assert.Equal(
+        [
+            "mesh.leftOut: Knight/Sword, Knight/Pouch, Knight/Hips, Knight/Sword/Gem, Scribe/Bone/Cap: it is on a bone or a turned part of a skinned model, and the place of such a part is not known",
+            "mesh.leftOut: Marker: the model file has no mesh",
+            "mesh.leftOut: Smith/Nail: another mesh of the model has the same name, and only the first one is converted",
+            "mesh.skinned: Knight/Knight_Body, Smith/Smith_Body, Scribe, Monk/Monk_Body: a skinned mesh is not converted, so a character, a cloth or another moving model is missing",
+            "light.leftOut: Knight/Hips: it is on a bone or a turned part of a skinned model, and the place of such a part is not known",
+        ], scene.Report);
     }
 }

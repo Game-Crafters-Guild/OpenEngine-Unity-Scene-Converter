@@ -254,7 +254,7 @@ converts everything else, and names the part in the report at the end (and in
 
 | Kind | What the scene goes without |
 |---|---|
-| `mesh.leftOut` | The mesh of the object: a builtin shape without a counterpart, an asset that is missing or not readable, or a model that does not have the mesh. The object never shows another mesh in its place. Also an object on a bone of a skinned model, for example a hat: the model is not converted, so the place of the bone is not known |
+| `mesh.leftOut` | The mesh of the object: a builtin shape without a counterpart, an asset that is missing or not readable, or a model that does not have the mesh. The object never shows another mesh in its place. Also an object or a mesh on a bone or on a turned part of a skinned model, for example a hat: the place of such a part is not known. Also a model file without a mesh, and the second of two meshes of a skinned model with one name |
 | `mesh.skinned` | The skinned mesh of the object, for example a character or a cloth |
 | `mesh.hidden` | The picture of the object: it is in the scene, but its renderer is off. Its surface fades out over a long distance in front of other objects, the converter cannot write this fade, and without it the surface would be a wall |
 | `renderer.embeddedSource` | The picture of the object, because its mesh or a material is stored in the scene or the prefab, not in a file of its own |
