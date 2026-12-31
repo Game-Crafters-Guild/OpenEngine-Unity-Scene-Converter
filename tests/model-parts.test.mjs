@@ -109,3 +109,21 @@ test('each object of a model has the place, the turn and the size that it has in
     assert.match(entities.get('Small'), /position = \(1, 0, 0\)[^]*meshName = "Cube.001"/);
     assert.deepEqual(report, ['mesh.leftOut: Rocks/Copy: another mesh of the model has the same name, and only the first one is converted']);
 });
+
+test('a mesh goes by the name that the engine gives it', () => {
+    const { status, stderr, report, entities } = convertPackage('model-parts', 'ModelNames.unity');
+    assert.equal(status, 0, stderr);
+    // Two objects with one geometry show the mesh with the name of the first one.
+    assert.match(entities.get('Left wheel'), /position = \(-1, 0, 0\)[^]*meshName = "Left wheel"/);
+    assert.match(entities.get('Right wheel'), /position = \(1, 0, 0\)[^]*meshName = "Left wheel"/);
+    // A plant on a stand without a mesh stays an object of its own.
+    assert.match(entities.get('Plant'), /meshName = "Fern"/);
+    assert.doesNotMatch(entities.get('Stand'), /meshName/);
+    // It is not known which object of the hedge is switched off.
+    assert.match(entities.get('Hedge'), /position = \(4, 0, 0\)[^]*meshName = "Hedge"/);
+    assert.deepEqual(report, [
+        'mesh.leftOut: Chest/Lower drawer/Handle: another mesh of the model has the same name, and only the first one is converted',
+        'mesh.leftOut: Stand: the model file has no mesh',
+        'prefab.override: Hedge: The converter has no object for the changed m_IsActive (Assets/Models/Hedge.fbx)',
+    ]);
+});

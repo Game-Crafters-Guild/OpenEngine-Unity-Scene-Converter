@@ -117,4 +117,22 @@ public sealed class ModelPartTests
         Assert.Contains("meshName = \"Cube.001\"", scene.Entities["Small"]);
         Assert.Equal(["mesh.leftOut: Rocks/Copy: another mesh of the model has the same name, and only the first one is converted"], scene.Report);
     }
+
+    [Fact]
+    public void AMeshGoesByTheNameThatTheEngineGivesIt()
+    {
+        var scene = new ConvertedPackage("model-parts", "ModelNames.unity");
+        // Two objects with one geometry show the mesh with the name of the first one.
+        foreach (string wheel in new[] { "Left wheel", "Right wheel" }) Assert.Contains("meshName = \"Left wheel\"", scene.Entities[wheel]);
+        // A plant on a stand without a mesh stays an object of its own.
+        Assert.Contains("meshName = \"Fern\"", scene.Entities["Plant"]);
+        Assert.DoesNotContain("meshName", scene.Entities["Stand"]);
+        // It is not known which object of the hedge is switched off.
+        Assert.Contains("meshName = \"Hedge\"", scene.Entities["Hedge"]);
+        Assert.Equal([
+            "mesh.leftOut: Chest/Lower drawer/Handle: another mesh of the model has the same name, and only the first one is converted",
+            "mesh.leftOut: Stand: the model file has no mesh",
+            "prefab.override: Hedge: The converter has no object for the changed m_IsActive (Assets/Models/Hedge.fbx)",
+        ], scene.Report);
+    }
 }

@@ -1052,9 +1052,9 @@ function readFbxTransform(p70) {
     return { pos: move.map((value, i) => value + turnOffset[i] + turnPivot[i] + inner[i]), rot, scale, pivot };
 }
 
-// Returns { meshes: [{ id, name, meshName, geometry, isSkinned }], hasNamedMeshes, objects: [{ id, name, parent,
+// Returns { meshes: [{ id, name, meshName, geometry, isSkinned }], objects: [{ id, name, parent,
 // mesh, place }], isSkinned, hasAllMeshes }: the mesh-bearing nodes of an FBX, where meshName is the name that the engine gives to the
-// mesh: that of the geometry, or of the node. `objects` are all nodes, also those without a mesh, for which `mesh` is false; `place` is
+// mesh: that of the geometry, or of the first node with it. `objects` are all nodes, also those without a mesh, for which `mesh` is false; `place` is
 // the transform in the parent, in the frame of the engine. An FBX that is ASCII or unreadable has no `objects` and no meshes.
 function scanFbxMeshNodes(entry) {
     if (fbxNodeCache.has(entry.dir)) return fbxNodeCache.get(entry.dir);
@@ -1080,7 +1080,7 @@ function readFbxMeshNodes(file) {
     const cm = unitScaleFactor / 100 || kFbxCmToMeters; // cm base -> metres
 
     const models = new Map(); // id -> { id, name, transform, parent, mesh }
-    const geometryNames = new Map();
+    const geometryNames = new Map(); // a geometry without a name takes that of the first object that is connected to it, as in the engine
     const skins = new Set(), skinnedGeometries = new Set();
     for (const o of objects.children) {
         const id = String(o.props[0]);
@@ -1103,7 +1103,10 @@ function readFbxMeshNodes(file) {
         if (c.name !== 'C' || c.props.length < 3 || c.props[0] !== 'OO') continue;
         const child = String(c.props[1]), parent = String(c.props[2]);
         if (models.has(child) && models.has(parent)) models.get(child).parent = parent;
-        if (geometryNames.has(child) && models.has(parent)) Object.assign(models.get(parent), { mesh: true, meshName: geometryNames.get(child), geometry: child });
+        if (geometryNames.has(child) && models.has(parent)) {
+            if (!geometryNames.get(child)) geometryNames.set(child, models.get(parent).name);
+            Object.assign(models.get(parent), { mesh: true, meshName: geometryNames.get(child), geometry: child });
+        }
         if (skins.has(child)) skinnedGeometries.add(parent);
     }
     // Only a damaged file has a circle of parents.
@@ -1115,7 +1118,7 @@ function readFbxMeshNodes(file) {
     const out = [];
     for (const m of models.values()) {
         if (!m.mesh) continue;
-        out.push({ id: m.id, name: m.name, meshName: m.meshName || m.name, geometry: m.geometry, isSkinned: skinnedGeometries.has(m.geometry) });
+        out.push({ id: m.id, name: m.name, meshName: m.meshName, geometry: m.geometry, isSkinned: skinnedGeometries.has(m.geometry) });
     }
     // The frame of the engine is in meters and has X mirrored. An object stands at its pivot, so its parent does too.
     const placeOf = ({ transform: { pos, rot, scale }, parent }) => {
@@ -1123,7 +1126,7 @@ function readFbxMeshNodes(file) {
         return { pos: [-(pos[0] - from[0]) * cm, (pos[1] - from[1]) * cm, (pos[2] - from[2]) * cm], rot: [rot[0], -rot[1], -rot[2], rot[3]], scale };
     };
     return {
-        meshes: out, hasNamedMeshes: [...geometryNames.values()].some(Boolean),
+        meshes: out,
         objects: [...models.values()].map(m => ({ id: m.id, name: m.name, parent: m.parent, mesh: m.mesh, place: placeOf(m) })),
         isSkinned: skins.size > 0,
         hasAllMeshes: fbx.version >= 7000, // an older file has its meshes in the nodes of the objects, and they are not read
@@ -1195,7 +1198,7 @@ function buildFileStructure(ctx, unityGuid, stack) {
             node.meshRef = { guid: unityGuid, fileID: null };
             node.meshName = mesh.meshName;
             if (mesh.isSkinned) markSkinned(node);
-            else if ((scan.isSkinned || scan.hasNamedMeshes) && geometryOf.get(mesh.meshName) !== mesh.geometry) {
+            else if (geometryOf.get(mesh.meshName) !== mesh.geometry) {
                 node.meshRef = null;
                 node.problems.push({ kind: 'mesh.leftOut', reason: 'another mesh of the model has the same name, and only the first one is converted' });
             }
@@ -1947,11 +1950,12 @@ function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
             const used = [...new Set(mods.map(m => m.propertyPath))].filter(p => TRS_PROPS.has(p) || OBJECT_PROPS.has(p));
             if (!used.length) continue;
             const hasTrs = used.some(p => TRS_PROPS.has(p)), hasName = used.includes('m_Name');
+            const isOfRenderer = !!soleMesh && used.every(p => RENDERER_PROPS.has(p));
             const isKnownRoot = target === rootTransformCorr || target === rootGoCorr || findDocument(sub, target)?.classId === '224';
             // An instance names its root, and places it: the first target with a name or a place is the root. Another
-            // change goes there only when the prefab has no second object.
+            // change goes there only when the prefab has no second object, and to the renderer only when it has no second one.
             const isRoot = isKnownRoot || (!rootListed && (hasTrs ? !rootTransformCorr && !rootTrsApplied
-                : (hasName && !rootNameApplied) || (soleMesh && !rootTransformCorr)));
+                : (hasName && !rootNameApplied) || ((isOfRenderer || map.size === 1) && !rootTransformCorr)));
             if (!isRoot && isOutdated(target, object)) continue;
             if (!isRoot) {
                 if (hasTrs) stats[rootTransformCorr ? 'droppedDeepTrsOverrides' : 'modTargetConflicts']++;
@@ -1963,7 +1967,7 @@ function expandPrefabInstance(ctx, st, doc, stack, strippedRefs) {
             if (hasTrs) rootTrsApplied = true;
             if (hasName) rootNameApplied = true;
             if (!isKnownRoot) stats.modTargetFallbacks++;
-            node = soleMesh && used.every(p => RENDERER_PROPS.has(p)) ? soleMesh : rootClone;
+            node = isOfRenderer ? soleMesh : rootClone;
         }
         for (const m of mods) applyModification(node, m.propertyPath, m.value, type);
     }
@@ -2251,7 +2255,7 @@ function joinMeshToRoot(st, root) {
     const [mesh] = found, siblings = root.father ? st.nodes.get(root.father).children : st.rootIds;
     for (let node = mesh; node !== root; node = st.nodes.get(node.father)) if (!node.active || !isUnmoved(node)) return;
     const { name, active, pos, rot, scale, father, order, light, urpShadowTier, problems, skippedComponents } = root;
-    Object.assign(mesh, { name, active, pos, rot, scale, father, order, light, urpShadowTier, problems, skippedComponents, children: [] });
+    Object.assign(mesh, { name, active, pos, rot, scale, father, order, light, urpShadowTier, problems, skippedComponents, children: [], modelPart: 'root' });
     siblings.splice(siblings.indexOf(root.id), 1, mesh.id);
 }
 

@@ -201,7 +201,7 @@ internal static class SceneStructure
                 {
                     node.MarkSkinned();
                 }
-                else if ((scan.IsSkinned || scan.HasNamedMeshes) && geometryOf[mesh.MeshName] != mesh.Geometry)
+                else if (geometryOf[mesh.MeshName] != mesh.Geometry)
                 {
                     node.MeshRef = null;
                     node.Problems.Add(("mesh.leftOut", "another mesh of the model has the same name, and only the first one is converted"));
@@ -1129,11 +1129,12 @@ internal static class SceneStructure
                 List<string> used = [.. groupMods.Select(m => m.PropertyPath ?? "").Distinct().Where(p => kTrsProps.Contains(p) || kObjectProps.Contains(p))];
                 if (used.Count == 0) continue;
                 bool hasTrs = used.Any(kTrsProps.Contains), hasName = used.Contains("m_Name");
+                bool isOfRenderer = soleMesh != null && used.All(kRendererProps.Contains);
                 bool isKnownRoot = target == rootTransformCorr || target == rootGoCorr || FindDocument(sub, target)?.ClassId == "224";
                 // An instance names its root, and places it: the first target with a name or a place is the root. Another
-                // change goes there only when the prefab has no second object.
+                // change goes there only when the prefab has no second object, and to the renderer only when it has no second one.
                 bool isRoot = isKnownRoot || (!rootListed && (hasTrs ? rootTransformCorr == null && !rootTrsApplied
-                    : (hasName && !rootNameApplied) || (soleMesh != null && rootTransformCorr == null)));
+                    : (hasName && !rootNameApplied) || ((isOfRenderer || map.Count == 1) && rootTransformCorr == null)));
                 if (!isRoot && IsOutdated(target, modelObject)) continue;
                 if (!isRoot)
                 {
@@ -1147,7 +1148,7 @@ internal static class SceneStructure
                 if (hasTrs) rootTrsApplied = true;
                 if (hasName) rootNameApplied = true;
                 if (!isKnownRoot) G.Stats.ModTargetFallbacks++;
-                node = soleMesh != null && used.All(kRendererProps.Contains) ? soleMesh : rootClone;
+                node = isOfRenderer ? soleMesh! : rootClone;
             }
             foreach (Modification m in groupMods)
                 ApplyModification(node, m.PropertyPath, m.Value, type);

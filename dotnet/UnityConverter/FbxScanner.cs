@@ -19,7 +19,7 @@ internal static class FbxScanner
     {
         public required string Id;
         public required string Name;
-        public required string MeshName; // the name that the engine gives to the mesh: that of the geometry, or of the node
+        public required string MeshName; // the name that the engine gives to the mesh: that of the geometry, or of the first node with it
         public required string Geometry;
         public bool IsSkinned;
     }
@@ -37,7 +37,6 @@ internal static class FbxScanner
         public List<ModelObject>? Objects; // null when the file is not readable
         public bool IsSkinned;
         public bool HasAllMeshes; // an older file has its meshes in the nodes of the objects, and they are not read
-        public bool HasNamedMeshes;
         // Id of a mesh -> name of its node; see Resolvers.ModelMeshName.
         public Dictionary<string, string>? NodeNames;
     }
@@ -261,7 +260,7 @@ internal static class FbxScanner
 
         var models = new Dictionary<string, Model>();
         var modelOrder = new List<string>();
-        var geometryNames = new Dictionary<string, string>();
+        var geometryNames = new Dictionary<string, string>(); // a geometry without a name takes that of the first object that is connected to it, as in the engine
         var skins = new HashSet<string>();
         var skinnedGeometries = new HashSet<string>();
         foreach (FbxNode o in objects.Children)
@@ -294,6 +293,7 @@ internal static class FbxScanner
                 if (models.ContainsKey(child) && models.ContainsKey(parent)) models[child].Parent = parent;
                 if (geometryNames.TryGetValue(child, out string? meshName) && models.TryGetValue(parent, out Model? owner))
                 {
+                    if (meshName.Length == 0) meshName = geometryNames[child] = owner.Name;
                     owner.Mesh = true;
                     owner.MeshName = meshName;
                     owner.Geometry = child;
@@ -316,7 +316,7 @@ internal static class FbxScanner
         {
             Model m = models[id];
             if (!m.Mesh) continue;
-            result.Add(new MeshNode { Id = m.Id, Name = m.Name, MeshName = m.MeshName.Length > 0 ? m.MeshName : m.Name, Geometry = m.Geometry!,
+            result.Add(new MeshNode { Id = m.Id, Name = m.Name, MeshName = m.MeshName, Geometry = m.Geometry!,
                 IsSkinned = skinnedGeometries.Contains(m.Geometry!) });
         }
         // The frame of the engine is in meters and has X mirrored. An object stands at its pivot, so its parent does too.
@@ -330,7 +330,6 @@ internal static class FbxScanner
         {
             Meshes = result,
             Objects = [.. modelOrder.Select(id => new ModelObject(id, models[id].Name, models[id].Parent, models[id].Mesh, PlaceOf(models[id])))],
-            HasNamedMeshes = geometryNames.Values.Any(name => name.Length > 0),
             IsSkinned = skins.Count > 0,
             HasAllMeshes = fbx.Version >= 7000,
         };

@@ -343,7 +343,7 @@ internal static class Emitter
             if (!node.Active || !IsUnmoved(node)) return;
         (mesh.Name, mesh.Active, mesh.Pos, mesh.Rot, mesh.Scale) = (root.Name, root.Active, root.Pos, root.Rot, root.Scale);
         (mesh.Father, mesh.Order, mesh.Light, mesh.UrpShadowTier) = (root.Father, root.Order, root.Light, root.UrpShadowTier);
-        (mesh.Problems, mesh.SkippedComponents, mesh.Children) = (root.Problems, root.SkippedComponents, []);
+        (mesh.Problems, mesh.SkippedComponents, mesh.Children, mesh.ModelPart) = (root.Problems, root.SkippedComponents, [], ModelPart.Root);
         List<string> siblings = root.Father != null ? st.Get(root.Father).Children : st.RootIds;
         siblings[siblings.IndexOf(root.Id)] = mesh.Id;
     }
