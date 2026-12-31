@@ -32,6 +32,11 @@ internal static class ConvertCli
         {
             return e.Code;
         }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            ReportStop(LeftOutParts.ReasonOf(e));
+            throw;
+        }
     }
 
     /// Editor-hosted entry (see EditorHost): Program.Main's stream discipline
@@ -60,8 +65,19 @@ internal static class ConvertCli
         }
     }
 
+    // Under --json, a run that stops gives its reason on stdout instead of the summary. Mirrors reportStop.
+    private static void ReportStop(string reason)
+    {
+        if (!G.JsonMode) return;
+        var stop = new JsonObj();
+        stop["phase"] = "error";
+        stop["reason"] = reason;
+        G.Log(Json.Stringify(stop));
+    }
+
     private static void Fail(string msg)
     {
+        ReportStop(msg);
         G.LogErr("ERROR: " + msg);
         throw new ExitException(1);
     }
@@ -154,7 +170,7 @@ internal static class ConvertCli
         }
         else
         {
-            Fail($"--list-scenes: '{bundle}' is neither an extracted package dir nor a .unitypackage file");
+            Fail($"'{bundle}' is not a .unitypackage file and not the folder of an extracted package");
             return;
         }
         var scenes = new List<JsonObj>();

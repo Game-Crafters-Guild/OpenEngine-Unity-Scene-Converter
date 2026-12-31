@@ -50,17 +50,22 @@ function parseArgs(argv) {
     }
     return a;
 }
-function fail(msg) { console.error('ERROR: ' + msg); process.exit(1); }
+function fail(msg) { reportStop(msg); console.error('ERROR: ' + msg); process.exit(1); }
 
 // ------------------------------------------------ machine-readable mode ----
 // --json turns stdout into a JSON-lines protocol for the editor UI: progress
 // objects {phase, step, total, detail} during the run, one final
 // {phase:"summary", ...} object with per-scene counts, the honest-drop report,
-// and the full output-file list. Human diagnostics stay on stderr in both
-// modes; the human stats block is stdout-only and suppressed under --json.
+// and the full output-file list. A run that stops gives {phase:"error", reason}
+// instead of the summary. Human diagnostics stay on stderr in both modes; the
+// human stats block is stdout-only and suppressed under --json.
 let jsonMode = false;
 let jsonStep = 0;
 let jsonTotal = 0;
+// The write is synchronous: the process can end right after it.
+function reportStop(reason) {
+    if (jsonMode) fs.writeSync(1, JSON.stringify({ phase: 'error', reason }) + '\n');
+}
 function progressStep(phase, detail) {
     if (jsonMode) console.log(JSON.stringify({ phase, step: ++jsonStep, total: jsonTotal, detail }));
 }
@@ -4260,7 +4265,7 @@ function listScenesMain(bundle) {
         bundleKind = 'extracted-dir';
         entries = buildPackageIndex(bundle);
     } else {
-        fail(`--list-scenes: '${bundle}' is neither an extracted package dir nor a .unitypackage file`);
+        fail(`'${bundle}' is not a .unitypackage file and not the folder of an extracted package`);
     }
     const scenes = [];
     const assetCounts = {};
@@ -4306,6 +4311,14 @@ function resetPerSceneState(ctx) {
 }
 
 function main(argv = process.argv) {
+    try { runCommand(argv); }
+    catch (err) {
+        reportStop(err?.syscall ? err.message : reasonOf(err));
+        throw err;
+    }
+}
+
+function runCommand(argv) {
     // Banner: every run logs which transform convention this copy emits, so any
     // regen log proves WHICH converter ran. A stale copy without this line (or
     // with a different version) is self-identifying — see the

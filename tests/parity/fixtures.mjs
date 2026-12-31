@@ -574,6 +574,8 @@ export function buildCorpus(root) {
             { name: 'out-multi-refused', args: ['--pkg', path.join(dir, 'pkg'), '--scene', 'AlphaTown.unity', '--scene', 'BetaCove.unity', '--out', '<OUT>/x.scene'], expectFail: true },
             { name: 'usage-error', args: [], expectFail: true },
             { name: 'missing-scene', args: ['--pkg', path.join(dir, 'pkg'), '--scene', 'Nope.unity', '--out', '<OUT>/n.scene'], expectFail: true },
+            { name: 'missing-scene-json', args: ['--pkg', path.join(dir, 'pkg'), '--scene', 'Nope.unity', '--out', '<OUT>/n.scene', '--json'], expectFail: true },
+            { name: 'list-scenes-no-package-json', args: ['--list-scenes', path.join(dir, 'nothing.txt'), '--json'], expectFail: true },
             { name: 'bad-local-shadows', args: ['--pkg', path.join(dir, 'pkg'), '--scene', 'AlphaTown.unity', '--out', '<OUT>/n.scene', '--local-shadows', 'sometimes'], expectFail: true },
         ]);
     }
