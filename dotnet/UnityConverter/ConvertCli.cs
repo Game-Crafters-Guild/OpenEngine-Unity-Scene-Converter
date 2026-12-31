@@ -402,6 +402,11 @@ internal static class ConvertCli
             d["title"] = entry.Title;
             d["count"] = (double)entry.Count;
             d["detail"] = entry.Detail;
+            if (entry.Parts != null)
+            {
+                d["where"] = entry.Parts.Where;
+                d["reason"] = entry.Parts.Reason;
+            }
             dropped.Add(d);
         }
         EmittedCounts e = result.Emitted;

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using GameEngine.UnityConverter;
 using Xunit;
 
@@ -46,6 +47,17 @@ public class LeftOutPartsTests
         Assert.Equal(["missing: Terrains: 3", "missing: Prefabs: 3", "missing: Meshes: 10", "missing: Materials: 4", "missing: Textures: 1",
             "missing: Volume profiles: 1", "changed: Level of detail groups: 1", "changed: Changes of prefab instances: 4",
             "changed: References in prefab files: 3"], scene.Groups);
+    }
+
+    [Fact]
+    public void AnEntryAboutPartsThatAreLeftOutGivesThePathsAndTheReasonApart()
+    {
+        var scene = new ConvertedPackage("left-out-parts", "SameNames.unity");
+        JsonElement mesh = scene.Entries.First(entry => entry.GetProperty("kind").GetString() == "mesh.leftOut");
+        Assert.Equal("Wall x 2, Door, Gate, Roof, Stair and 2 more", mesh.GetProperty("where").GetString());
+        Assert.Equal("the package does not have the mesh asset a0000000000000000000000000000007", mesh.GetProperty("reason").GetString());
+        Assert.All(scene.Entries, entry => Assert.Equal(entry.GetProperty("detail").GetString(),
+            $"{entry.GetProperty("where").GetString()}: {entry.GetProperty("reason").GetString()}"));
     }
 
     [Fact]

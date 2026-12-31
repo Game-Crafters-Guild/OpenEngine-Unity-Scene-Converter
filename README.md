@@ -94,7 +94,9 @@ unity-scene-convert --list-scenes <extracted-pkg-dir | pack.unitypackage>
   object carrying per-scene counts, the honest-drop report, and every file
   the conversion wrote. An entry of the report (`dropped`) has a `kind`, its
   `effect` (`missing`, `changed` or `note`), a `title` for a user, the `count`
-  of parts that it is about (two objects of one name are two parts), and the `detail`. Missing content comes first. Human diagnostics stay on stderr.
+  of parts that it is about (two objects of one name are two parts), and the `detail`. When the entry
+  names parts that are left out, it gives the two halves of the `detail` as well: `where`, the paths of up to five
+  parts with the number of the others, and the `reason`. Missing content comes first. Human diagnostics stay on stderr.
 - `--project` — target engine project dir. Uses
   `<project>/AssetDatabase.assetdb` for mesh resolution (override with
   `--assetdb`) and defaults output to `<project>/assets/<Scene>_unity.scene`.
@@ -510,9 +512,10 @@ All fixtures are synthetic; no licensed asset data is distributed.
   texts in the scene, cameras, spot lights, area lights, colliders, sounds,
   animators and scripts: skipped. The report names each kind with the number of
   objects (see [Parts that cannot be converted](#parts-that-cannot-be-converted)).
-- Not in the report: a script whose file is not in the package, a component of an
-  object in a canvas, and the lights and cameras inside a model file. A script that
-  a prefab instance removes or switches off is still in it.
+- Not in the report: a component of another class, for example a joint, a wheel
+  collider or 2D physics, a script whose file is not in the package, a
+  component of an object in a canvas, and the lights and cameras inside a model file.
+  A script that a prefab instance removes or switches off is still in it.
 - Additional-light (point/spot) shadows: `--local-shadows` picks the policy.
   `faithful` (default) emits the source light's shadow flag plus a
   `Light.shadowResolutionTier` (engine 1/2/3 = Low/Medium/High) mapped from
