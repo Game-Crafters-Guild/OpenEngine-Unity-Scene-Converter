@@ -260,7 +260,7 @@ converts everything else, and names the part in the report at the end (and in
 | `mesh.hidden` | The picture of the object: it is in the scene, but its renderer is off. Its surface fades out over a long distance in front of other objects, the converter cannot write this fade, and without it the surface would be a wall |
 | `renderer.embeddedSource` | The picture of the object, because its mesh or a material is stored in the scene or the prefab, not in a file of its own |
 | `material.leftOut` | The material, because its file is missing or not readable: the mesh keeps the material of its model |
-| `texture.leftOut` | The texture; its material is converted without it |
+| `texture.leftOut` | The texture; its material is converted without it. The line names the materials, or the texture when its file cannot be read |
 | `lodGroup.leftOut` | The record of the LOD group; its meshes are converted |
 | `lodGroup.levelMaterial` | The material of a later level of the object, for example of a card far away: the engine draws all levels of a mesh with the material of the first one |
 | `prefab.leftOut` | The whole instance: its prefab is missing, not readable, empty, or contains itself |

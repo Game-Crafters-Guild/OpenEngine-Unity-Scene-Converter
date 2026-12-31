@@ -14,7 +14,7 @@ public class LeftOutPartsTests
         var scene = new ConvertedPackage("left-out-parts", "LeftOutParts.unity");
         foreach ((string name, string mesh) in new[] { ("First", "Cube"), ("BadMaterial", "Cube"), ("Loop", "Cube"), ("Lid", "Sphere"),
             ("Handle", "Capsule"), ("PropWithRemovals", "Cube"), ("Last", "Cube"), ("LostMaterial", "Cube"), ("RubbishMaterial", "Cube"),
-            ("NoDataMaterial", "Cube"), ("LostTexture", "Cube"), ("CircleA", "Cube"), ("CircleB", "Sphere") })
+            ("NoDataMaterial", "Cube"), ("LostTexture", "Cube"), ("BuiltinTexture", "Cube"), ("CircleA", "Cube"), ("CircleB", "Sphere") })
             Assert.Contains($"meshPrimitive = {mesh}", scene.Entities[name]);
         foreach (string name in new[] { "Broken1", "Broken6", "NoMesh", "PropWithBadOverrides" })
             Assert.DoesNotContain("MeshRenderer", scene.Entities[name]);
@@ -33,7 +33,8 @@ public class LeftOutPartsTests
             "material.leftOut: Assets/Materials/Rubbish.mat: it holds no material",
             "material.leftOut: BadMaterial: slot 0: Invalid source reference not-a-guid/2100000",
             "material.leftOut: LostMaterial: the package does not have the material a000000000000000000000000000000d",
-            "texture.leftOut: a000000000000000000000000000000e: the package does not have it",
+            "texture.leftOut: Assets/Materials/Glow.mat: it uses a texture that is built into Unity",
+            "texture.leftOut: Assets/Materials/Paint.mat, Assets/Materials/Glow.mat: the package does not have its texture a000000000000000000000000000000e",
             "volume.leftOut: Look: the package does not have the volume profile a000000000000000000000000000000f",
             "lodGroup.leftOut: Group: Unresolved LODGroup renderer a0000000000000000000000000000001/9999",
             "prefab.override: PropWithBadOverrides: Invalid material array size 99999 (Assets/Prefabs/Prop.prefab)",
@@ -44,7 +45,7 @@ public class LeftOutPartsTests
             "prefab.reference: Assets/Scenes/LeftOutParts.unity: Duplicate Unity document identity 1001",
             "prefab.reference: Assets/Scenes/LeftOutParts.unity: The object CircleA is above itself, so it has no parent now",
         ], scene.Report);
-        Assert.Equal(["missing: Terrains: 3", "missing: Prefabs: 3", "missing: Meshes: 10", "missing: Materials: 4", "missing: Textures: 1",
+        Assert.Equal(["missing: Terrains: 3", "missing: Prefabs: 3", "missing: Meshes: 10", "missing: Materials: 4", "missing: Textures: 3",
             "missing: Volume profiles: 1", "changed: Level of detail groups: 1", "changed: Changes of prefab instances: 4",
             "changed: References in prefab files: 3"], scene.Groups);
     }

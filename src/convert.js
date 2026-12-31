@@ -3253,16 +3253,19 @@ function encodeKtx2(ctx, sourceAbs, dest, kind) {
 }
 
 const texRefCache = new Map();
-function resolveTexture(ctx, unityTexGuid, texKind) {
+// `info` is the material that uses the texture: the report names it when the package does not have the texture.
+function resolveTexture(ctx, info, unityTexGuid, texKind) {
     // No assetdb is NOT a bail-out: the copy-fallback below still stages the
     // pack's own image so a fresh project imports everything (mirrors mesh
     // seeding). Only the already-imported-project lookup needs the db.
     if (!unityTexGuid) return null;
     const kind = texKind || 'color';
     const cacheKey = ctx.texc ? `${unityTexGuid}|${kind}` : unityTexGuid;
+    const guid = unityTexGuid.toLowerCase(), e = ctx.pkg.get(guid);
+    if (!e)
+        noteLeftOut('texture.leftOut', info.assetPath, BUILTIN_GUIDS.has(guid) ? 'it uses a texture that is built into Unity' : `the package does not have its texture ${guid}`);
     if (texRefCache.has(cacheKey)) return texRefCache.get(cacheKey);
     let ref = null;
-    const e = ctx.pkg.get(unityTexGuid.toLowerCase());
     if (e) {
         const stem = path.basename(e.assetPath, path.extname(e.assetPath)).toLowerCase();
         let candidates = (ctx.assetDb && ctx.assetDb.texByStem.get(stem)) || [];
@@ -3337,8 +3340,6 @@ function resolveTexture(ctx, unityTexGuid, texKind) {
             ctx.matStats.texUnresolved++;
         }
     } else {
-        if (!BUILTIN_GUIDS.has(unityTexGuid.toLowerCase()))
-            noteLeftOut('texture.leftOut', unityTexGuid.toLowerCase(), 'the package does not have it');
         ctx.matStats.texUnresolved++;
     }
     texRefCache.set(cacheKey, ref);
@@ -3350,7 +3351,7 @@ function pickTexture(ctx, info, candidates, texKind) {
     for (const key of candidates) {
         const g = info.texEnvs[key];
         if (!g) continue;
-        const ref = resolveTexture(ctx, g, texKind);
+        const ref = resolveTexture(ctx, info, g, texKind);
         if (ref) return ref;
     }
     return null;
@@ -3773,7 +3774,7 @@ function buildTriplanarDoc(ctx, info, materialName) {
 
     const textures = {};
     const bind = (name, unityGuid, texKind) => {
-        const ref = unityGuid ? resolveTexture(ctx, unityGuid, texKind) : null;
+        const ref = unityGuid ? resolveTexture(ctx, info, unityGuid, texKind) : null;
         if (ref) textures[name] = { guid: ref.guid, path: ref.path };
     };
     bind('triplanarAlbedoTop', aTop, 'color');
@@ -4152,11 +4153,11 @@ function buildFallsDoc(ctx, info, materialName) {
     // churnDetail/fadeMask are USER names declared by the surface's @texture tags — the
     // .material binds them by name and the composer's slot map does the rest.
     const textures = {};
-    const t01 = resolveTexture(ctx, info.texEnvs._Texture_01, 'color');
+    const t01 = resolveTexture(ctx, info, info.texEnvs._Texture_01, 'color');
     if (t01) textures.albedoMap = { guid: t01.guid, path: t01.path };
-    const t02 = resolveTexture(ctx, info.texEnvs._Texture_02, 'color');
+    const t02 = resolveTexture(ctx, info, info.texEnvs._Texture_02, 'color');
     if (t02) textures.churnDetail = { guid: t02.guid, path: t02.path };
-    const t03 = resolveTexture(ctx, info.texEnvs._Texture_03, 'color');
+    const t03 = resolveTexture(ctx, info, info.texEnvs._Texture_03, 'color');
     if (t03) textures.fadeMask = { guid: t03.guid, path: t03.path };
     if (Object.keys(textures).length > 0) doc.textures = textures;
 
@@ -4176,6 +4177,7 @@ function readMaterial(ctx, guid) {
     if (path.extname(e.assetPath).toLowerCase() !== '.mat') throw new Error('it is no material file');
     const info = parseUnityMat(readAsset(e, 'utf8'));
     if (!info) throw new Error('it holds no material');
+    info.assetPath = e.assetPath;
     return info;
 }
 
