@@ -319,7 +319,7 @@ internal static class FbxScanner
             result.Add(new MeshNode { Id = m.Id, Name = m.Name, MeshName = m.MeshName.Length > 0 ? m.MeshName : m.Name, Geometry = m.Geometry!,
                 IsSkinned = skinnedGeometries.Contains(m.Geometry!) });
         }
-        // The frame of the engine is in metres and has X mirrored. An object stands at its pivot, so its parent does too.
+        // The frame of the engine is in meters and has X mirrored. An object stands at its pivot, so its parent does too.
         Place PlaceOf(Model m)
         {
             var (pos, rot, scale, _) = m.Transform;

@@ -1117,7 +1117,7 @@ function readFbxMeshNodes(file) {
         if (!m.mesh) continue;
         out.push({ id: m.id, name: m.name, meshName: m.meshName || m.name, geometry: m.geometry, isSkinned: skinnedGeometries.has(m.geometry) });
     }
-    // The frame of the engine is in metres and has X mirrored. An object stands at its pivot, so its parent does too.
+    // The frame of the engine is in meters and has X mirrored. An object stands at its pivot, so its parent does too.
     const placeOf = ({ transform: { pos, rot, scale }, parent }) => {
         const from = models.get(parent)?.transform.pivot ?? [0, 0, 0];
         return { pos: [-(pos[0] - from[0]) * cm, (pos[1] - from[1]) * cm, (pos[2] - from[2]) * cm], rot: [rot[0], -rot[1], -rot[2], rot[3]], scale };
