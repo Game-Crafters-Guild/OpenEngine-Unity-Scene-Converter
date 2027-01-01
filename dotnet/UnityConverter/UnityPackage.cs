@@ -99,11 +99,25 @@ internal static class UnityPackage
         return Encoding.UTF8.GetString(nul >= 0 ? span[..nul] : span);
     }
 
+    // The words of the system say nothing to a user, so they stay in the inner exception, which the error output shows.
     public static byte[] GunzipPackage(string file)
     {
+        byte[] packed;
         try
         {
-            using var input = new MemoryStream(File.ReadAllBytes(file));
+            packed = File.ReadAllBytes(file);
+        }
+        catch (Exception e)
+        {
+            // An array holds no file of 2 GB or more.
+            var info = new FileInfo(file);
+            if (info.Exists && info.Length > Array.MaxLength) throw UnusablePackage(file, e);
+            throw new InvalidOperationException(
+                $"{file} cannot be read: another program may use it. Close that program and try again.", e);
+        }
+        try
+        {
+            using var input = new MemoryStream(packed);
             using var gz = new GZipStream(input, CompressionMode.Decompress);
             using var output = new MemoryStream();
             gz.CopyTo(output);
@@ -111,11 +125,13 @@ internal static class UnityPackage
         }
         catch (Exception e)
         {
-            throw new InvalidOperationException(
-                $"{file} is damaged or is not a .unitypackage file ({e.Message}). Export the package again. "
-                + "If its content is larger than 2 GB, extract it with tar -xzf and give the folder instead.");
+            throw UnusablePackage(file, e);
         }
     }
+
+    private static InvalidOperationException UnusablePackage(string file, Exception cause) => new(
+        $"{file} is damaged or is not a .unitypackage file. Export the package again. "
+        + "If its content is larger than 2 GB, extract it with tar -xzf and give the folder instead.", cause);
 
     // Index without extraction: guid -> { assetPath, assetSize }. Preserves
     // first-seen (tar walk) order like the JS Map.

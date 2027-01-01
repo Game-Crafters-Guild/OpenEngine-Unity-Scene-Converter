@@ -9,7 +9,7 @@ import { convertPackage } from './fixtures/convert-package.mjs';
 
 const { status, stderr, report, entries, entities } = convertPackage('left-out-parts', 'LeftOutParts.unity');
 
-const kLostTexture = 'texture.leftOut: Assets/Materials/Paint.mat: the package does not have its texture a000000000000000000000000000000e';
+const kLostTexture = 'texture.leftOut: Assets/Materials/Paint.mat: the package does not have the texture a000000000000000000000000000000e';
 
 test('the scene converts to its end, with every part that is fine', () => {
     assert.equal(status, 0, stderr);
@@ -28,15 +28,15 @@ test('the report names each part that is left out, with its path and the reason'
         'prefab.leftOut: Assets/Scenes/LeftOutParts.unity: Lost: the package does not have the prefab a0000000000000000000000000000006',
         'mesh.leftOut: Group/Broken1, Group/Broken2, Group/Broken3, Group/Broken4, Group/Broken5 and 1 more: Assets/Meshes/Broken.asset: Unsupported Unity Mesh version',
         'mesh.leftOut: Group/Pillar: Unsupported builtin MeshFilter reference: Cylinder',
-        'mesh.leftOut: NoData: Assets/Models/SM_NoData.fbx: the package has no data for it',
+        'mesh.leftOut: NoData: Assets/Models/SM_NoData.fbx: the package has no data for the file',
         'mesh.leftOut: NoMesh: the package does not have the mesh asset a0000000000000000000000000000007',
         'mesh.leftOut: PropWithBadOverrides: Unsupported builtin MeshFilter reference: Quad',
-        'material.leftOut: Assets/Materials/NoData.mat: the package has no data for it',
-        'material.leftOut: Assets/Materials/Rubbish.mat: it holds no material',
+        'material.leftOut: Assets/Materials/NoData.mat: the package has no data for the file',
+        'material.leftOut: Assets/Materials/Rubbish.mat: the file holds no material',
         'material.leftOut: BadMaterial: slot 0: Invalid source reference not-a-guid/2100000',
         'material.leftOut: LostMaterial: the package does not have the material a000000000000000000000000000000d',
-        'texture.leftOut: Assets/Materials/Glow.mat: it uses a texture that is built into Unity',
-        'texture.leftOut: Assets/Materials/Paint.mat, Assets/Materials/Glow.mat: the package does not have its texture a000000000000000000000000000000e',
+        'texture.leftOut: Assets/Materials/Glow.mat: the material uses a texture that is built into Unity',
+        'texture.leftOut: Assets/Materials/Paint.mat, Assets/Materials/Glow.mat: the package does not have the texture a000000000000000000000000000000e',
         'volume.leftOut: Look: the package does not have the volume profile a000000000000000000000000000000f',
         'lodGroup.leftOut: Group: Unresolved LODGroup renderer a0000000000000000000000000000001/9999',
         'prefab.override: PropWithBadOverrides: Invalid material array size 99999 (Assets/Prefabs/Prop.prefab)',
@@ -122,7 +122,7 @@ test('a material without its texture is converted, and Unity\'s own material and
 test('a volume profile that is damaged is named, and the scene is converted', () => {
     const damaged = convertPackage('left-out-parts', 'DamagedProfile.unity');
     assert.match(damaged.entities.get('First'), /meshPrimitive = Cube/);
-    assert.deepEqual(damaged.report, [kLostTexture, 'volume.leftOut: Assets/Volumes/Rubbish.asset: it holds no volume profile']);
+    assert.deepEqual(damaged.report, [kLostTexture, 'volume.leftOut: Assets/Volumes/Rubbish.asset: the file holds no volume profile']);
 });
 
 test('a material that lost its texture is named in each scene of a run', () => {

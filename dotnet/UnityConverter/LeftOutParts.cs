@@ -60,7 +60,7 @@ internal static class LeftOutParts
     public static string AssetFile(PkgEntry entry)
     {
         string file = Js.PathJoin(entry.Dir, "asset");
-        return File.Exists(file) ? file : throw new InvalidDataException("the package has no data for it");
+        return File.Exists(file) ? file : throw new InvalidDataException("the package has no data for the file");
     }
 
     public static string ReadAsset(PkgEntry entry) => Js.ReadFileUtf8(AssetFile(entry));

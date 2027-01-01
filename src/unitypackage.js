@@ -57,13 +57,26 @@ function walkTar(buf, onEntry) {
     }
 }
 
+// The words of the system say nothing to a user, so they stay in the cause, which the error output shows.
 function gunzipPackage(file) {
+    let packed;
     try {
-        return zlib.gunzipSync(fs.readFileSync(file), { maxOutputLength: 0xfffffffe });
-    } catch (e) {
-        throw new Error(`${file} is damaged or is not a .unitypackage file (${e.message}). Export the package again. `
-            + 'If its content is larger than 2 GB, extract it with tar -xzf and give the folder instead.');
+        packed = fs.readFileSync(file);
+    } catch (cause) {
+        // Node reads no file of 2 GB or more in one piece.
+        if (cause.code === 'ERR_FS_FILE_TOO_LARGE') throw unusablePackage(file, cause);
+        throw new Error(`${file} cannot be read: another program may use it. Close that program and try again.`, { cause });
     }
+    try {
+        return zlib.gunzipSync(packed, { maxOutputLength: 0xfffffffe });
+    } catch (cause) {
+        throw unusablePackage(file, cause);
+    }
+}
+
+function unusablePackage(file, cause) {
+    return new Error(`${file} is damaged or is not a .unitypackage file. Export the package again. `
+        + 'If its content is larger than 2 GB, extract it with tar -xzf and give the folder instead.', { cause });
 }
 
 // Index without extraction: guid -> { assetPath, assetSize } (pathname entries

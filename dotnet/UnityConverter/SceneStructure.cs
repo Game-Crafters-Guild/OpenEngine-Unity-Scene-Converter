@@ -268,7 +268,7 @@ internal static class SceneStructure
                 {
                     if (entry == null) throw new InvalidDataException($"the package does not have the volume profile {profile}");
                     string profileText = LeftOutParts.ReadAsset(entry);
-                    if (!kVolumeDocRe.IsMatch(profileText)) throw new InvalidDataException("it holds no volume profile");
+                    if (!kVolumeDocRe.IsMatch(profileText)) throw new InvalidDataException("the file holds no volume profile");
                     return VolumeProfiles.ParseVolumeProfile(profileText);
                 });
                 if (ctx.Verbose && ctx.VolumeOverrides != null)

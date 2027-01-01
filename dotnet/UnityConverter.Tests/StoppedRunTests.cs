@@ -32,15 +32,24 @@ public class StoppedRunTests
             (int code, string stdout, string stderr) = Run("--list-scenes", damaged, "--json");
             Assert.Equal(1, code);
             string reason = ReasonOf(stdout);
-            Assert.StartsWith($"{damaged} is damaged or is not a .unitypackage file (", reason);
-            Assert.Contains("Export the package again.", reason);
-            Assert.DoesNotContain("\n", reason);
+            Assert.Equal($"{damaged} is damaged or is not a .unitypackage file. Export the package again. "
+                + "If its content is larger than 2 GB, extract it with tar -xzf and give the folder instead.", reason);
+            Assert.Contains(nameof(InvalidDataException), stderr); // the words of the decompressor
             Assert.Contains("   at ", stderr);
         }
         finally
         {
             File.Delete(damaged);
         }
+    }
+
+    [Fact]
+    public void APackageThatAnotherProgramHoldsIsNotCalledDamaged()
+    {
+        string held = Path.Combine(Path.GetTempPath(), $"Held-{Guid.NewGuid():N}.unitypackage");
+        using var holder = new FileStream(held, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.DeleteOnClose);
+        Assert.Equal($"{held} cannot be read: another program may use it. Close that program and try again.",
+            ReasonOf(Run("--list-scenes", held, "--json").Stdout));
     }
 
     [Fact]
