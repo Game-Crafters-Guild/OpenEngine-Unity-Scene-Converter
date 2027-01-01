@@ -211,7 +211,7 @@ internal static class Materials
         PkgEntry? e = ctx.PkgGet(guid);
         if (e == null)
             info.LostTextures.Add((info.AssetPath,
-                SceneStructure.kBuiltinGuids.Contains(guid) ? "the material uses a texture that is built into Unity" : $"the package does not have its texture {guid}"));
+                SceneStructure.kBuiltinGuids.Contains(guid) ? "the material uses a texture that is built into Unity" : $"the package does not have the texture {guid}"));
         if (G.TexRefCache.TryGetValue(cacheKey, out var cached))
         {
             if (cached.Lost is { } known) info.LostTextures.Add(known);

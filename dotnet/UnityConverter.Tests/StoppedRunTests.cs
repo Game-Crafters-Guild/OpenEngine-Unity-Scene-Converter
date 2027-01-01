@@ -44,6 +44,15 @@ public class StoppedRunTests
     }
 
     [Fact]
+    public void APackageThatAnotherProgramHoldsIsNotCalledDamaged()
+    {
+        string held = Path.Combine(Path.GetTempPath(), $"Held-{Guid.NewGuid():N}.unitypackage");
+        using var holder = new FileStream(held, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.DeleteOnClose);
+        Assert.Equal($"{held} cannot be read: another program may use it. Close that program and try again.",
+            ReasonOf(Run("--list-scenes", held, "--json").Stdout));
+    }
+
+    [Fact]
     public void AnotherFileIsNamedAsNoPackage()
     {
         string other = Path.Combine(Path.GetTempPath(), "notes.txt");

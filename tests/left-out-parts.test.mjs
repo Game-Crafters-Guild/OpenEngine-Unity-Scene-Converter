@@ -9,7 +9,7 @@ import { convertPackage } from './fixtures/convert-package.mjs';
 
 const { status, stderr, report, entries, entities } = convertPackage('left-out-parts', 'LeftOutParts.unity');
 
-const kLostTexture = 'texture.leftOut: Assets/Materials/Paint.mat: the package does not have its texture a000000000000000000000000000000e';
+const kLostTexture = 'texture.leftOut: Assets/Materials/Paint.mat: the package does not have the texture a000000000000000000000000000000e';
 
 test('the scene converts to its end, with every part that is fine', () => {
     assert.equal(status, 0, stderr);
@@ -36,7 +36,7 @@ test('the report names each part that is left out, with its path and the reason'
         'material.leftOut: BadMaterial: slot 0: Invalid source reference not-a-guid/2100000',
         'material.leftOut: LostMaterial: the package does not have the material a000000000000000000000000000000d',
         'texture.leftOut: Assets/Materials/Glow.mat: the material uses a texture that is built into Unity',
-        'texture.leftOut: Assets/Materials/Paint.mat, Assets/Materials/Glow.mat: the package does not have its texture a000000000000000000000000000000e',
+        'texture.leftOut: Assets/Materials/Paint.mat, Assets/Materials/Glow.mat: the package does not have the texture a000000000000000000000000000000e',
         'volume.leftOut: Look: the package does not have the volume profile a000000000000000000000000000000f',
         'lodGroup.leftOut: Group: Unresolved LODGroup renderer a0000000000000000000000000000001/9999',
         'prefab.override: PropWithBadOverrides: Invalid material array size 99999 (Assets/Prefabs/Prop.prefab)',

@@ -189,3 +189,16 @@ test('a well-formed package still extracts every entry', () => {
         assert.equal(fs.existsSync(path.join(dest, '000000000000000000000000000000bb', 'pathname')), true);
     });
 });
+
+// ------------------------------------------------------- unreadable files --
+
+test('a file that cannot be read is not called damaged', () => {
+    withTmp((tmp) => {
+        // A folder fails at the read on each system, as a file does that another program holds.
+        assert.throws(() => unitypackage.indexUnityPackage(tmp), (error) => {
+            assert.equal(error.message, `${tmp} cannot be read: another program may use it. Close that program and try again.`);
+            assert.ok(error.cause.code, 'the words of the system stay in the cause');
+            return true;
+        });
+    });
+});

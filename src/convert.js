@@ -3277,7 +3277,7 @@ function resolveTexture(ctx, info, unityTexGuid, texKind) {
     const cacheKey = ctx.texc ? `${unityTexGuid}|${kind}` : unityTexGuid;
     const guid = unityTexGuid.toLowerCase(), e = ctx.pkg.get(guid);
     if (!e)
-        info.lostTextures.push([info.assetPath, BUILTIN_GUIDS.has(guid) ? 'the material uses a texture that is built into Unity' : `the package does not have its texture ${guid}`]);
+        info.lostTextures.push([info.assetPath, BUILTIN_GUIDS.has(guid) ? 'the material uses a texture that is built into Unity' : `the package does not have the texture ${guid}`]);
     if (texRefCache.has(cacheKey)) {
         const { ref, lost } = texRefCache.get(cacheKey);
         if (lost) info.lostTextures.push(lost);

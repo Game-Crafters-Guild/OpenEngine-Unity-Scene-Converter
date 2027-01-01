@@ -8,7 +8,7 @@ namespace GameEngine.UnityConverter.Tests;
 // the report names the part by its path with the reason. tests/left-out-parts.test.mjs reads the same package.
 public class LeftOutPartsTests
 {
-    private const string kLostTexture = "texture.leftOut: Assets/Materials/Paint.mat: the package does not have its texture a000000000000000000000000000000e";
+    private const string kLostTexture = "texture.leftOut: Assets/Materials/Paint.mat: the package does not have the texture a000000000000000000000000000000e";
 
     [Fact]
     public void ABadPartIsLeftOutAndNamedAndEverythingElseIsConverted()
@@ -36,7 +36,7 @@ public class LeftOutPartsTests
             "material.leftOut: BadMaterial: slot 0: Invalid source reference not-a-guid/2100000",
             "material.leftOut: LostMaterial: the package does not have the material a000000000000000000000000000000d",
             "texture.leftOut: Assets/Materials/Glow.mat: the material uses a texture that is built into Unity",
-            "texture.leftOut: Assets/Materials/Paint.mat, Assets/Materials/Glow.mat: the package does not have its texture a000000000000000000000000000000e",
+            "texture.leftOut: Assets/Materials/Paint.mat, Assets/Materials/Glow.mat: the package does not have the texture a000000000000000000000000000000e",
             "volume.leftOut: Look: the package does not have the volume profile a000000000000000000000000000000f",
             "lodGroup.leftOut: Group: Unresolved LODGroup renderer a0000000000000000000000000000001/9999",
             "prefab.override: PropWithBadOverrides: Invalid material array size 99999 (Assets/Prefabs/Prop.prefab)",
