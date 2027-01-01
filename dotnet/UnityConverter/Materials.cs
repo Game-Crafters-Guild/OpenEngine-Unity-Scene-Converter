@@ -211,7 +211,7 @@ internal static class Materials
         PkgEntry? e = ctx.PkgGet(guid);
         if (e == null)
             info.LostTextures.Add((info.AssetPath,
-                SceneStructure.kBuiltinGuids.Contains(guid) ? "it uses a texture that is built into Unity" : $"the package does not have its texture {guid}"));
+                SceneStructure.kBuiltinGuids.Contains(guid) ? "the material uses a texture that is built into Unity" : $"the package does not have its texture {guid}"));
         if (G.TexRefCache.TryGetValue(cacheKey, out var cached))
         {
             if (cached.Lost is { } known) info.LostTextures.Add(known);
@@ -1088,8 +1088,8 @@ internal static class Materials
     private static UnityMatInfo ReadMaterial(Ctx ctx, string guid)
     {
         PkgEntry e = ctx.PkgGet(guid) ?? throw new InvalidDataException($"the package does not have the material {guid}");
-        if (Js.PathExtname(e.AssetPath).ToLowerInvariant() != ".mat") throw new InvalidDataException("it is no material file");
-        UnityMatInfo info = ParseUnityMat(LeftOutParts.ReadAsset(e)) ?? throw new InvalidDataException("it holds no material");
+        if (Js.PathExtname(e.AssetPath).ToLowerInvariant() != ".mat") throw new InvalidDataException("the file is no material");
+        UnityMatInfo info = ParseUnityMat(LeftOutParts.ReadAsset(e)) ?? throw new InvalidDataException("the file holds no material");
         info.AssetPath = e.AssetPath;
         return info;
     }

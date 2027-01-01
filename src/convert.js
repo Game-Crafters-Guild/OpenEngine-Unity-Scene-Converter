@@ -311,7 +311,7 @@ function reasonOf(err) {
 // system is a fault of the machine.
 function assetFile(entry) {
     const file = path.join(entry.dir, 'asset');
-    if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) throw new Error('the package has no data for it');
+    if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) throw new Error('the package has no data for the file');
     return file;
 }
 const readAsset = (entry, encoding) => fs.readFileSync(assetFile(entry), encoding);
@@ -1254,7 +1254,7 @@ function buildFileStructure(ctx, unityGuid, stack) {
             ctx.volumeOverrides = convertOrLeaveOut(ctx, best.prof, 'volume.leftOut', entry?.assetPath ?? String(owner ?? assetPath), () => {
                 if (!entry) throw new Error(`the package does not have the volume profile ${best.prof}`);
                 const text = readAsset(entry, 'utf8');
-                if (!/^--- !u!114 /m.test(text)) throw new Error('it holds no volume profile');
+                if (!/^--- !u!114 /m.test(text)) throw new Error('the file holds no volume profile');
                 return parseVolumeProfile(text);
             });
             if (ctx.verbose && ctx.volumeOverrides) {
@@ -2231,7 +2231,7 @@ function emitAmbientLightLines(rs, verbose) {
 
 // Without its model, a hat or a lamp on a bone would lie at the feet of the missing character.
 function leaveOutOnBone(node, leaveOut) {
-    const reason = 'it is below a bone or a group of a skinned model, and the place of such a part is not known';
+    const reason = 'the object is below a bone or a group of a skinned model, and the place of such a part is not known';
     if ((node.meshRef?.guid || node.meshPrimitive) && !node.skinned && node.rendererEnabled) leaveOut('mesh.leftOut', reason);
     if (node.light?.enabled && node.light.type) leaveOut('light.leftOut', reason);
     removeMesh(node);
@@ -3277,7 +3277,7 @@ function resolveTexture(ctx, info, unityTexGuid, texKind) {
     const cacheKey = ctx.texc ? `${unityTexGuid}|${kind}` : unityTexGuid;
     const guid = unityTexGuid.toLowerCase(), e = ctx.pkg.get(guid);
     if (!e)
-        info.lostTextures.push([info.assetPath, BUILTIN_GUIDS.has(guid) ? 'it uses a texture that is built into Unity' : `the package does not have its texture ${guid}`]);
+        info.lostTextures.push([info.assetPath, BUILTIN_GUIDS.has(guid) ? 'the material uses a texture that is built into Unity' : `the package does not have its texture ${guid}`]);
     if (texRefCache.has(cacheKey)) {
         const { ref, lost } = texRefCache.get(cacheKey);
         if (lost) info.lostTextures.push(lost);
@@ -4193,9 +4193,9 @@ function famStat(ctx, family) {
 function readMaterial(ctx, guid) {
     const e = ctx.pkg.get(guid);
     if (!e) throw new Error(`the package does not have the material ${guid}`);
-    if (path.extname(e.assetPath).toLowerCase() !== '.mat') throw new Error('it is no material file');
+    if (path.extname(e.assetPath).toLowerCase() !== '.mat') throw new Error('the file is no material');
     const info = parseUnityMat(readAsset(e, 'utf8'));
-    if (!info) throw new Error('it holds no material');
+    if (!info) throw new Error('the file holds no material');
     return Object.assign(info, { assetPath: e.assetPath, lostTextures: [] });
 }
 

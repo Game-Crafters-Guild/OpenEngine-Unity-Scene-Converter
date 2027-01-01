@@ -53,9 +53,9 @@ public sealed class ModelPartTests
         // Of the two skinned meshes, the cloak of the hero is off, and so is the body of the squire.
         Assert.Equal(
         [
-            "mesh.leftOut: Hero/Hips/Head/Lantern, Hero/Hips/Head/Hat, Guard/Hips/Head/Helmet: it is below a bone or a group of a skinned model, and the place of such a part is not known",
+            "mesh.leftOut: Hero/Hips/Head/Lantern, Hero/Hips/Head/Hat, Guard/Hips/Head/Helmet: the object is below a bone or a group of a skinned model, and the place of such a part is not known",
             "mesh.skinned: Hero/SM_Hero, Squire/Cloak, Guard/SM_Hero, Guard/Cloak: a skinned mesh is not converted, so a character, a cloth or another moving model is missing",
-            "light.leftOut: Hero/Hips/Head/Lantern: it is below a bone or a group of a skinned model, and the place of such a part is not known",
+            "light.leftOut: Hero/Hips/Head/Lantern: the object is below a bone or a group of a skinned model, and the place of such a part is not known",
         ], placed.Report);
     }
 
@@ -77,11 +77,11 @@ public sealed class ModelPartTests
         Assert.Equal(["Belt", "Clasp", "Hammer", "Knight", "Monk", "Pouch", "Smith", "Stool"], scene.Entities.Keys.Order());
         Assert.Equal(
         [
-            "mesh.leftOut: Knight/Hips, Knight/Hips/Sword, Knight/Hips/Sword/Gem, Scribe/Bone/Cap: it is below a bone or a group of a skinned model, and the place of such a part is not known",
+            "mesh.leftOut: Knight/Hips, Knight/Hips/Sword, Knight/Hips/Sword/Gem, Scribe/Bone/Cap: the object is below a bone or a group of a skinned model, and the place of such a part is not known",
             "mesh.leftOut: Marker: the model file has no mesh",
             "mesh.leftOut: Smith/Nail: another mesh of the model has the same name, and only the first one is converted",
             "mesh.skinned: Knight/Knight_Body, Smith/Smith_Body, Scribe, Monk/Monk_Body: a skinned mesh is not converted, so a character, a cloth or another moving model is missing",
-            "light.leftOut: Knight/Hips: it is below a bone or a group of a skinned model, and the place of such a part is not known",
+            "light.leftOut: Knight/Hips: the object is below a bone or a group of a skinned model, and the place of such a part is not known",
         ], scene.Report);
     }
     [Fact]

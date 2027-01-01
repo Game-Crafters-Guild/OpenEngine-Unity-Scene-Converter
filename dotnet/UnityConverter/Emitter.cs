@@ -315,7 +315,7 @@ internal static class Emitter
     // Without its model, a hat or a lamp on a bone would lie at the feet of the missing character.
     private static void LeaveOutOnBone(SceneNode node, Action<string, string> leaveOut)
     {
-        const string kReason = "it is below a bone or a group of a skinned model, and the place of such a part is not known";
+        const string kReason = "the object is below a bone or a group of a skinned model, and the place of such a part is not known";
         if ((node.MeshRef != null || node.MeshPrimitive != null) && !node.Skinned && node.RendererEnabled) leaveOut("mesh.leftOut", kReason);
         if (node.Light is { Enabled: true, Type: not null }) leaveOut("light.leftOut", kReason);
         SceneStructure.RemoveMesh(node);

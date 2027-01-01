@@ -51,9 +51,9 @@ test('what a model has in its file decides whether it is converted, not the name
     for (const name of ['Hat', 'Lantern', 'Helmet', 'Head']) assert.equal(placed.entities.has(name), false, name);
     // Of the two skinned meshes, the cloak of the hero is off, and so is the body of the squire.
     assert.deepEqual(placed.report, [
-        'mesh.leftOut: Hero/Hips/Head/Lantern, Hero/Hips/Head/Hat, Guard/Hips/Head/Helmet: it is below a bone or a group of a skinned model, and the place of such a part is not known',
+        'mesh.leftOut: Hero/Hips/Head/Lantern, Hero/Hips/Head/Hat, Guard/Hips/Head/Helmet: the object is below a bone or a group of a skinned model, and the place of such a part is not known',
         'mesh.skinned: Hero/SM_Hero, Squire/Cloak, Guard/SM_Hero, Guard/Cloak: a skinned mesh is not converted, so a character, a cloth or another moving model is missing',
-        'light.leftOut: Hero/Hips/Head/Lantern: it is below a bone or a group of a skinned model, and the place of such a part is not known',
+        'light.leftOut: Hero/Hips/Head/Lantern: the object is below a bone or a group of a skinned model, and the place of such a part is not known',
     ]);
 });
 
@@ -73,11 +73,11 @@ test('a mesh of a skinned model is converted only when its place and its geometr
     // The sword is below a bone. Scribe.fbx is a text file, and Locator.fbx has no mesh.
     assert.deepEqual([...scene.entities.keys()], ['Knight', 'Clasp', 'Belt', 'Pouch', 'Smith', 'Hammer', 'Monk', 'Stool']);
     assert.deepEqual(scene.report, [
-        'mesh.leftOut: Knight/Hips, Knight/Hips/Sword, Knight/Hips/Sword/Gem, Scribe/Bone/Cap: it is below a bone or a group of a skinned model, and the place of such a part is not known',
+        'mesh.leftOut: Knight/Hips, Knight/Hips/Sword, Knight/Hips/Sword/Gem, Scribe/Bone/Cap: the object is below a bone or a group of a skinned model, and the place of such a part is not known',
         'mesh.leftOut: Marker: the model file has no mesh',
         'mesh.leftOut: Smith/Nail: another mesh of the model has the same name, and only the first one is converted',
         'mesh.skinned: Knight/Knight_Body, Smith/Smith_Body, Scribe, Monk/Monk_Body: a skinned mesh is not converted, so a character, a cloth or another moving model is missing',
-        'light.leftOut: Knight/Hips: it is below a bone or a group of a skinned model, and the place of such a part is not known',
+        'light.leftOut: Knight/Hips: the object is below a bone or a group of a skinned model, and the place of such a part is not known',
     ]);
 });
 

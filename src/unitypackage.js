@@ -57,12 +57,13 @@ function walkTar(buf, onEntry) {
     }
 }
 
+// The words of the system say nothing to a user, so they stay in the cause, which the error output shows.
 function gunzipPackage(file) {
     try {
         return zlib.gunzipSync(fs.readFileSync(file), { maxOutputLength: 0xfffffffe });
-    } catch (e) {
-        throw new Error(`${file} is damaged or is not a .unitypackage file (${e.message}). Export the package again. `
-            + 'If its content is larger than 2 GB, extract it with tar -xzf and give the folder instead.');
+    } catch (cause) {
+        throw new Error(`${file} is damaged or is not a .unitypackage file. Export the package again. `
+            + 'If its content is larger than 2 GB, extract it with tar -xzf and give the folder instead.', { cause });
     }
 }
 

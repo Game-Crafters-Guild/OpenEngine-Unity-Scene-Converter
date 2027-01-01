@@ -99,6 +99,7 @@ internal static class UnityPackage
         return Encoding.UTF8.GetString(nul >= 0 ? span[..nul] : span);
     }
 
+    // The words of the system say nothing to a user, so they stay in the inner exception, which the error output shows.
     public static byte[] GunzipPackage(string file)
     {
         try
@@ -112,8 +113,8 @@ internal static class UnityPackage
         catch (Exception e)
         {
             throw new InvalidOperationException(
-                $"{file} is damaged or is not a .unitypackage file ({e.Message}). Export the package again. "
-                + "If its content is larger than 2 GB, extract it with tar -xzf and give the folder instead.");
+                $"{file} is damaged or is not a .unitypackage file. Export the package again. "
+                + "If its content is larger than 2 GB, extract it with tar -xzf and give the folder instead.", e);
         }
     }
 

@@ -166,7 +166,7 @@ test('--json: a run that stops gives its reason as the last line', () => {
         const notAPackage = path.join(tmp, 'notes.txt');
         const pkgDir = writeExtractedDir(path.join(tmp, 'pkg'));
         const cases = [
-            [['--list-scenes', damaged], /Damaged\.unitypackage is damaged or is not a \.unitypackage file \(.+\)\. Export the package again\./],
+            [['--list-scenes', damaged], /Damaged\.unitypackage is damaged or is not a \.unitypackage file\. Export the package again\. If its content is larger than 2 GB, extract it with tar -xzf and give the folder instead\.$/],
             [['--list-scenes', notAPackage], /notes\.txt' is not a \.unitypackage file and not the folder of an extracted package$/],
             [['--pkg', damaged, '--scene', 'Alpha.unity', '--project', path.join(tmp, 'proj')], /is damaged or is not a \.unitypackage file/],
             [['--pkg', pkgDir, '--scene', 'Gamma.unity', '--project', path.join(tmp, 'proj')], /^scene 'Gamma\.unity' not found in package$/],
@@ -180,6 +180,7 @@ test('--json: a run that stops gives its reason as the last line', () => {
             assert.equal(last.phase, 'error');
             assert.match(last.reason, reason);
             assert.doesNotMatch(last.reason, /\n/, 'the call stack stays on stderr');
+            if (args.includes(damaged)) assert.match(res.stderr, /invalid block type/, 'the words of the decompressor stay on stderr');
             const plain = run(args);
             assert.equal(plain.status, 1);
             assert.doesNotMatch(plain.stdout, /"phase"/, 'only a tool gets the object');
